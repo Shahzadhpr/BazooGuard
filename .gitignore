@@ -9,3 +9,5 @@ build/
 !examples/vulnerable-app/.env
 .pytest_cache/
 .mypy_cache/
+# Generated sample PDF (binary; regenerate locally)
+samples/*.pdf

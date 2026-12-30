@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 — 2026-12-30
+
+- PDF report: `--format pdf`, and the default when `--output` is given
+  without `--format` (format is inferred from the file suffix otherwise).
+  Polished Persian RTL PDF with score, severity summary, redacted evidence,
+  explanations, fix snippets and page numbers. Uses the optional `pdf`
+  extra (fpdf2 + uharfbuzz); the core stays zero-dependency. Standalone
+  binaries include it. `--font PATH` overrides system font discovery.
+- README is now English by default; Persian moved to `README.fa.md`.
+- New audit guide (`docs/audit-guide.md`, `docs/audit-guide.fa.md`):
+  permission-first workflow for auditing other people's bots and
+  delivering the PDF report.
+
 ## 1.0.0 — 2026-12-30
 
 - First complete release.

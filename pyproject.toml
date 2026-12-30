@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bazooguard"
-version = "1.0.0"
+version = "1.1.0"
 description = "Persian-first security auditor for Bale bots and mini apps (Telegram-ready)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,7 +24,8 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pyinstaller>=6"]
+pdf = ["fpdf2>=2.8", "uharfbuzz>=0.38"]
+dev = ["pyinstaller>=6", "fpdf2>=2.8", "uharfbuzz>=0.38"]
 
 [project.scripts]
 bazooguard = "bazooguard.cli:main"

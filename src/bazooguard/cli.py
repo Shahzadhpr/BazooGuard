@@ -13,11 +13,24 @@ from . import __version__
 from .discovery import discover, git_tracked_files
 from .live import LiveCheckError, check_live_url, run_tamper_tests
 from .models import ScanResult, Severity
+from .pdf_report import PdfReportError, render_pdf
 from .reports import render_html, render_json, render_sarif, render_terminal
 from .rules import ALL_RULES, RuleContext, run_static_rules
 
 _FORMATS = {"terminal": render_terminal, "html": render_html,
             "json": render_json, "sarif": render_sarif}
+_SUFFIX_FORMATS = {".pdf": "pdf", ".html": "html", ".htm": "html",
+                   ".json": "json", ".sarif": "sarif", ".txt": "terminal"}
+
+
+def resolve_format(requested: str | None, output: str | None) -> str:
+    """Explicit --format wins; with --output infer from the suffix and
+    default to PDF (the shareable report file); otherwise terminal."""
+    if requested:
+        return requested
+    if output:
+        return _SUFFIX_FORMATS.get(Path(output).suffix.lower(), "pdf")
+    return "terminal"
 
 
 def scan_project(root: Path, excludes: list[str] | None = None) -> ScanResult:
@@ -48,8 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="اسکن پروژهٔ محلی ربات/مینی‌اپ")
     scan.add_argument("path", nargs="?", default=".", help="مسیر پروژه (پیش‌فرض: پوشهٔ فعلی)")
-    scan.add_argument("--format", choices=sorted(_FORMATS), default="terminal")
+    scan.add_argument("--format", choices=[*_FORMATS, "pdf"], default=None,
+                      help="قالب گزارش؛ با --output از پسوند فایل فهمیده می‌شود "
+                           "و پیش‌فرض فایل گزارش PDF است")
     scan.add_argument("--output", "-o", help="نوشتن گزارش در فایل به‌جای ترمینال")
+    scan.add_argument("--font", help="مسیر فونت فارسی برای گزارش PDF (اختیاری)")
     scan.add_argument(
         "--fail-on", choices=["critical", "high", "medium", "low", "never"],
         default="high", help="حداقل شدت برای کد خروجی ۱ (پیش‌فرض: high)",
@@ -102,10 +118,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"خطای بررسی زنده: {error}", file=sys.stderr)
         return 2
 
-    rendered = _FORMATS[args.format](result)
+    report_format = resolve_format(args.format, args.output)
+    if report_format == "pdf" and not args.output:
+        print("خطا: گزارش PDF باید در فایل نوشته شود؛ --output report.pdf را اضافه کنید.",
+              file=sys.stderr)
+        return 2
+    try:
+        if report_format == "pdf":
+            Path(args.output).write_bytes(render_pdf(result, font=args.font))
+        elif args.output:
+            Path(args.output).write_text(_FORMATS[report_format](result), encoding="utf-8")
+        else:
+            sys.stdout.write(_FORMATS[report_format](result))
+    except PdfReportError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     if args.output:
-        Path(args.output).write_text(rendered, encoding="utf-8")
         print(f"گزارش نوشته شد: {args.output}")
-    else:
-        sys.stdout.write(rendered)
     return _exit_code(result, args.fail_on)

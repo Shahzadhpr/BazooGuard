@@ -14,9 +14,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from bazooguard.cli import main, scan_project  # noqa: E402
+from bazooguard.cli import main, resolve_format, scan_project  # noqa: E402
 from bazooguard.live import LiveCheckError, check_live_url, run_tamper_tests, validate_url  # noqa: E402
 from bazooguard.models import Confidence, Finding, Severity  # noqa: E402
+from bazooguard.pdf_report import PdfReportError, find_font, render_pdf
 from bazooguard.redaction import redact  # noqa: E402
 from bazooguard.reports import render_html, render_json, render_sarif, render_terminal  # noqa: E402
 from bazooguard.scoring import grade, score  # noqa: E402
@@ -256,6 +257,54 @@ class LiveTests(unittest.TestCase):
         self.assertTrue(findings)
         self.assertTrue(all(f.rule_id == "BG104" for f in findings))
         self.assertTrue(all(f.severity is Severity.CRITICAL for f in findings))
+
+
+class PdfReportTests(unittest.TestCase):
+    def test_resolve_format_defaults(self):
+        self.assertEqual(resolve_format(None, None), "terminal")
+        self.assertEqual(resolve_format(None, "report.pdf"), "pdf")
+        self.assertEqual(resolve_format(None, "report"), "pdf")
+        self.assertEqual(resolve_format(None, "report.html"), "html")
+        self.assertEqual(resolve_format(None, "report.json"), "json")
+        self.assertEqual(resolve_format("json", "report.pdf"), "json")
+
+    def test_pdf_without_output_is_usage_error(self):
+        with redirect_stderr(io.StringIO()):
+            code = main(["scan", str(ROOT / "examples" / "secure-app"),
+                         "--format", "pdf"])
+        self.assertEqual(code, 2)
+
+    def test_missing_font_path_is_clear_error(self):
+        with self.assertRaises(PdfReportError):
+            find_font("/nonexistent/font.ttf")
+
+    def test_render_pdf_bytes(self):
+        try:
+            import fpdf  # noqa: F401
+            import uharfbuzz  # noqa: F401
+            find_font()
+        except (ImportError, PdfReportError) as error:
+            self.skipTest(f"pdf extra/font unavailable: {error}")
+        result = scan_project(ROOT / "examples" / "vulnerable-app")
+        payload = render_pdf(result)
+        self.assertTrue(payload.startswith(b"%PDF-"))
+        self.assertGreater(len(payload), 5000)
+        self.assertNotIn(FAKE_TOKEN.encode(), payload)
+
+    def test_cli_writes_pdf_by_default_suffix(self):
+        try:
+            import fpdf  # noqa: F401
+            import uharfbuzz  # noqa: F401
+            find_font()
+        except (ImportError, PdfReportError) as error:
+            self.skipTest(f"pdf extra/font unavailable: {error}")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "report.pdf"
+            with redirect_stdout(io.StringIO()):
+                code = main(["scan", str(ROOT / "examples" / "secure-app"),
+                             "--output", str(output)])
+            self.assertEqual(code, 0)
+            self.assertTrue(output.read_bytes().startswith(b"%PDF-"))
 
 
 if __name__ == "__main__":

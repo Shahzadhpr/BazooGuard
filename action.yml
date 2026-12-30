@@ -14,7 +14,7 @@ inputs:
     required: false
     default: high
   format:
-    description: Report format (terminal|html|json|sarif)
+    description: Report format (terminal|pdf|html|json|sarif)
     required: false
     default: terminal
   output:
@@ -28,6 +28,10 @@ runs:
       uses: actions/setup-python@v5
       with:
         python-version: "3.12"
+    - name: Install PDF extra (only for PDF reports)
+      if: inputs.format == 'pdf'
+      shell: bash
+      run: python -m pip install "fpdf2>=2.8" "uharfbuzz>=0.38"
     - name: Run BazooGuard
       shell: bash
       env:

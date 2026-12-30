@@ -1,99 +1,68 @@
-# 🛡️ BazooGuard | بازوگارد
+# 🛡️ BazooGuard
 
-**اسکنر امنیتی ربات و مینی‌اپ بله** — قبل از بقیه، رباتت رو خودت هک کن.
+**A Persian-first security auditor for Bale bots and mini apps** — with a
+Telegram-ready architecture. Hack your own bot before someone else does.
 
-بازوگارد پروژهٔ ربات یا مینی‌اپ شما را بررسی می‌کند، اشتباه‌های امنیتی رایج را
-پیدا می‌کند و یک **گزارش فارسی با امتیاز از ۱۰۰** می‌دهد؛ هر مشکل با توضیح ساده،
-شدت خطر، میزان اطمینان و **کد آمادهٔ اصلاح** برای Python و Node.js و
-Cloudflare Workers.
+BazooGuard scans a local bot/mini-app project, finds the common security
+mistakes, and produces a **scored report (0–100)** with severity, confidence,
+redacted evidence, plain-language explanations and **copy-paste fixes** for
+Python, Node.js and Cloudflare Workers.
 
-> ⚠️ فقط روی ربات خودتان یا با اجازهٔ صریح صاحب آن تست کنید. بازوگارد برای
-> ممیزی مجاز و گزارش به صاحب ربات ساخته شده است.
+> ⚠️ Only test your own bot, or one whose owner explicitly authorised you.
+> BazooGuard is built for authorised audits and owner reports.
 
-[English README](README.en.md)
+[README فارسی](README.fa.md)
 
-## چه چیزهایی را چک می‌کند؟
+## What it checks
 
-| قانون | بررسی |
-|---|---|
-| BG001 | توکن ربات لو رفته در کد (فقط اثر انگشت نمایش داده می‌شود، نه خود توکن) |
-| BG002 | رمز در متغیر فرانت‌اند (`VITE_` / `NEXT_PUBLIC_`) |
-| BG003–BG004 | فایل `.env` ثبت‌شده در گیت یا پنهان‌نشده از گیت |
-| BG005 | اعتماد به `initDataUnsafe` |
-| BG006 | اعتماد به `user_id` ارسالی از کاربر (IDOR) |
-| BG007–BG008 | نبود اعتبارسنجی `initData` روی سرور / بررسی‌نکردن `auth_date` |
-| BG009 | مسیر وب‌هوک بدون رمز (بله هدر رمز مخفی نمی‌فرستد) |
-| BG010 | محافظت ادمین فقط در رابط کاربری |
-| BG011 | CORS باز برای همهٔ دامنه‌ها |
-| BG012–BG013 | نبود CSP و هدرهای امنیتی |
-| BG014 | رمز ثابت داخل کد |
-| BG015 | حالت دیباگ روشن |
-| BG016 | نبود محدودیت نرخ درخواست روی مسیرهای حساس |
-| BG017 | وب‌هوک روی HTTP |
-| BG018 | پذیرفتن موفقیت پرداخت از کاربر بدون تأیید درگاه |
-| BG101–BG105 | بررسی زندهٔ هدرها/CORS و تست دستکاری `initData` با اجازهٔ صاحب ربات |
+- Leaked Bale/Telegram bot tokens (fingerprint only — never the value)
+- Secrets in frontend env vars (`VITE_`, `NEXT_PUBLIC_`, …)
+- Committed or un-ignored `.env` files
+- Trusting `initDataUnsafe` or a client-sent `user_id` (IDOR)
+- Missing server-side `initData` validation or `auth_date` expiry
+- Webhook routes without a secret path (Bale sends no secret header)
+- Admin protection that only hides UI buttons
+- Wildcard CORS, missing CSP / security headers
+- Client-trusted payment success, hardcoded secrets, debug mode,
+  missing rate-limit signals, plain-HTTP webhooks
+- Opt-in live header/CORS checks and authorised `initData` tamper tests
 
-قانون‌های «نبود نشانه» با اطمینان کم گزارش می‌شوند؛ بازوگارد ادعای قطعی نمی‌کند
-و جایگزین تست نفوذ کامل نیست.
+Absence-of-signal heuristics are reported with low confidence. BazooGuard
+does not overclaim and is not a replacement for a full penetration test.
 
-## نصب و اجرا
+## Install & run
 
-### فایل آماده (بدون نصب پایتون)
-
-از بخش Releases نسخهٔ سیستم‌عامل خود را دانلود کنید (ویندوز، مک، لینوکس) و
-مستقیم اجرا کنید. کنار هر فایل، checksum ‏SHA-256 هم هست تا از سلامت دانلود
-مطمئن شوید.
-
-### با پایتون (۳٫۱۰ به بالا)
+Download a standalone binary for Windows/macOS/Linux from Releases
+(SHA-256 checksums included), or use Python 3.10+:
 
 ```bash
 pip install .
 bazooguard scan ./my-bot
-```
-
-بدون هیچ وابستگی خارجی؛ فقط کتابخانهٔ استاندارد پایتون.
-
-## استفاده
-
-```bash
-# اسکن پروژه و گزارش در ترمینال
-bazooguard scan ./my-bot
-
-# گزارش HTML فارسی برای فرستادن به صاحب ربات
+# PDF report to send to the bot owner (default when --output has no format)
+bazooguard scan ./my-bot --output report.pdf
 bazooguard scan ./my-bot --format html --output report.html
-
-# خروجی JSON یا SARIF برای CI
-bazooguard scan ./my-bot --format json --output report.json
 bazooguard scan ./my-bot --format sarif --output report.sarif
-
-# آستانهٔ شکست در CI (پیش‌فرض: high)
-bazooguard scan ./my-bot --fail-on medium
-
-# بررسی زندهٔ هدرهای مینی‌اپ (اختیاری)
 bazooguard scan ./my-bot --url https://miniapp.example
-
-# تست دستکاری initData — فقط روی endpoint خودتان یا با اجازهٔ صاحب آن
 bazooguard scan ./my-bot --tamper-url https://api.example/auth --i-have-permission
-
-# فهرست قانون‌ها
 bazooguard rules
 ```
 
-کد خروجی: `0` یعنی مشکلی در حد آستانه نیست، `1` یعنی مشکل پیدا شد،
-`2` یعنی خطای استفاده.
+Exit codes: `0` clean at the `--fail-on` threshold (default `high`),
+`1` findings, `2` usage/runtime error.
 
-اگر هشداری را آگاهانه پذیرفته‌اید، روی همان خط یا خط قبل بنویسید:
-`# bazooguard: ignore BG005`
+Zero runtime dependencies — Python standard library only. The PDF report
+uses the optional extra (`pip install "bazooguard[pdf]"`, already included
+in the standalone binaries) and a system Persian font; pass `--font PATH`
+if yours is not found automatically. No network by default; bot tokens
+are never requested or stored; secrets in reports are redacted to a
+SHA-256 fingerprint.
 
-## امنیت خود بازوگارد
+## Auditing someone else's bot
 
-- به‌صورت پیش‌فرض **هیچ اتصال شبکه‌ای** ندارد؛ بررسی زنده فقط با `--url` و
-  تست دستکاری فقط با `--i-have-permission` انجام می‌شود (حداکثر ۳ درخواست).
-- **هرگز توکن ربات را نمی‌خواهد و ذخیره نمی‌کند.**
-- رمزهای پیدا‌شده در گزارش نمایش داده نمی‌شوند؛ فقط اثر انگشت SHA-256 آن‌ها.
-- لینک‌های سمبولیکِ خارج از پروژه خوانده نمی‌شوند؛ فایل‌های باینری و بزرگ
-  رد می‌شوند؛ هیچ دستوری در شل اجرا نمی‌شود.
-- خروجی HTML کاملاً escape می‌شود و هیچ منبع خارجی بارگذاری نمی‌کند.
+With the owner's permission you can audit their bot and hand them the PDF
+report. See the [audit guide](docs/audit-guide.md) for a permission-first
+outreach template, what to ask the owner for, and how to deliver the
+report. Never ask for the bot token.
 
 ## GitHub Action
 
@@ -106,20 +75,10 @@ bazooguard rules
     output: bazooguard.sarif
 ```
 
-## نمونه‌ها
-
-در پوشهٔ `examples/` یک پروژهٔ عمداً آسیب‌پذیر و یک پروژهٔ امن هست و در
-`samples/` گزارش HTML و JSON نمونه از پروژهٔ آسیب‌پذیر قرار دارد.
-
-## توسعه
+## Development
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-ساختار پروژه ماژولار است: `discovery` (پیداکردن امن فایل‌ها)، `rules`
-(قانون‌های بررسی)، `scoring`، `reports`، `live` (بررسی زنده) و `cli`.
-
-## مجوز
-
-MIT — نگاه کنید به [LICENSE](LICENSE).
+MIT licensed — see [LICENSE](LICENSE).
