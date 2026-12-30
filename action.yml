@@ -1,0 +1,42 @@
+name: BazooGuard
+description: Security audit for Bale/Telegram bot and mini-app projects
+author: Shahzad Hassanpour
+branding:
+  icon: shield
+  color: teal
+inputs:
+  path:
+    description: Project path to scan
+    required: false
+    default: "."
+  fail-on:
+    description: Minimum severity that fails the job (critical|high|medium|low|never)
+    required: false
+    default: high
+  format:
+    description: Report format (terminal|html|json|sarif)
+    required: false
+    default: terminal
+  output:
+    description: Optional report output file
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Run BazooGuard
+      shell: bash
+      env:
+        BG_PATH: ${{ inputs.path }}
+        BG_FAIL_ON: ${{ inputs.fail-on }}
+        BG_FORMAT: ${{ inputs.format }}
+        BG_OUTPUT: ${{ inputs.output }}
+        PYTHONPATH: ${{ github.action_path }}/src
+      run: |
+        args=(scan "$BG_PATH" --fail-on "$BG_FAIL_ON" --format "$BG_FORMAT")
+        if [ -n "$BG_OUTPUT" ]; then args+=(--output "$BG_OUTPUT"); fi
+        python -m bazooguard "${args[@]}"

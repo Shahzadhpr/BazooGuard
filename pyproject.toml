@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bazooguard"
+version = "1.0.0"
+description = "Persian-first security auditor for Bale bots and mini apps (Telegram-ready)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Shahzad Hassanpour" }]
+keywords = ["security", "bale", "telegram", "bot", "mini-app", "audit", "scanner"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+# Zero runtime dependencies by design: stdlib only, for supply-chain safety.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pyinstaller>=6"]
+
+[project.scripts]
+bazooguard = "bazooguard.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Shahzadhpr/BazooGuard"
+Issues = "https://github.com/Shahzadhpr/BazooGuard/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,399 @@
+{
+  "tool": "BazooGuard",
+  "version": "1.0.0",
+  "generated_at": "2026-12-30T18:10:08+00:00",
+  "target": "/home/hatch/workspace/BazooGuard/examples/vulnerable-app",
+  "live_url": null,
+  "files_scanned": 3,
+  "bytes_scanned": 1438,
+  "skipped_files": 0,
+  "score": 0,
+  "grade": "F",
+  "counts": {
+    "critical": 4,
+    "high": 8,
+    "medium": 5,
+    "low": 2,
+    "info": 0
+  },
+  "findings": [
+    {
+      "rule_id": "BG001",
+      "title_fa": "توکن ربات داخل کد لو رفته است",
+      "title_en": "Bot token leaked in code",
+      "severity": "critical",
+      "confidence": "medium",
+      "path": ".env",
+      "line": 2,
+      "evidence": "VITE_BOT_TOKEN=<redacted sha256:c3b0e97c1b>",
+      "explanation_fa": "توکن ربات یعنی خودِ ربات؛ هرکس آن را داشته باشد می‌تواند به جای ربات پیام بفرستد و اطلاعات بگیرد.",
+      "fix_fa": "توکن را همین حالا از BotFather/بازوی بله باطل و توکن تازه بگیرید، بعد آن را فقط در متغیر محیطی سرور نگه دارید؛ حذف از کد کافی نیست چون در تاریخچهٔ گیت می‌ماند.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG001",
+      "title_fa": "توکن ربات داخل کد لو رفته است",
+      "title_en": "Bot token leaked in code",
+      "severity": "critical",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 3,
+      "evidence": "BOT_TOKEN = <redacted sha256:c3b0e97c1b>",
+      "explanation_fa": "توکن ربات یعنی خودِ ربات؛ هرکس آن را داشته باشد می‌تواند به جای ربات پیام بفرستد و اطلاعات بگیرد.",
+      "fix_fa": "توکن را همین حالا از BotFather/بازوی بله باطل و توکن تازه بگیرید، بعد آن را فقط در متغیر محیطی سرور نگه دارید؛ حذف از کد کافی نیست چون در تاریخچهٔ گیت می‌ماند.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG002",
+      "title_fa": "رمز در متغیر فرانت‌اند قرار گرفته است",
+      "title_en": "Secret exposed in a frontend env variable",
+      "severity": "critical",
+      "confidence": "medium",
+      "path": ".env",
+      "line": 2,
+      "evidence": "VITE_BOT_TOKEN=<redacted sha256:c3b0e97c1b>",
+      "explanation_fa": "متغیرهای VITE_ و NEXT_PUBLIC_ داخل فایل جاوااسکریپت مرورگر قرار می‌گیرند و برای همه قابل خواندن‌اند.",
+      "fix_fa": "رمز را به سرور منتقل کنید و از فرانت فقط با یک API احراز هویت‌شده به آن دسترسی بدهید؛ مقدار لو رفته را هم عوض کنید.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG018",
+      "title_fa": "موفقیت پرداخت از کاربر پذیرفته می‌شود",
+      "title_en": "Payment success trusted from the client",
+      "severity": "critical",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 28,
+      "evidence": "if data[\"payment_status\"] == \"paid\":",
+      "explanation_fa": "اگر سرور حرف کاربر دربارهٔ پرداخت موفق را باور کند، هرکس بدون پرداخت اشتراک یا محصول می‌گیرد.",
+      "fix_fa": "پرداخت را همیشه سمت سرور از درگاه استعلام و تأیید کنید (verify/inquiry) و مبلغ و سفارش را با رکورد خودتان تطبیق دهید؛ به وضعیت ارسالی از فرانت اعتماد نکنید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "# after callback: ask the gateway, do not trust the client\nresult = gateway.verify(authority, amount=order.amount)\nif result.ok and result.amount == order.amount:\n    activate(order)"
+        },
+        {
+          "label": "Node.js",
+          "code": "const result = await gateway.verify({ authority, amount: order.amount });\nif (result.ok) await activate(order);"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG005",
+      "title_fa": "اعتماد به initDataUnsafe در فرانت‌اند",
+      "title_en": "Trusting initDataUnsafe on the client",
+      "severity": "high",
+      "confidence": "medium",
+      "path": "frontend.js",
+      "line": 2,
+      "evidence": "const user = window.Bale.WebApp.initDataUnsafe.user;",
+      "explanation_fa": "initDataUnsafe را خود کاربر می‌تواند دستکاری کند؛ هویت کاربر فقط وقتی معتبر است که سرور امضای initData را بررسی کند.",
+      "fix_fa": "initData خام را به سرور بفرستید و روی سرور امضا و auth_date را بررسی کنید؛ از initDataUnsafe فقط برای نمایش ظاهری استفاده کنید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import hashlib, hmac, time\nfrom urllib.parse import parse_qsl\n\ndef validate_init_data(init_data: str, bot_token: str, max_age: int = 3600) -> dict:\n    pairs = dict(parse_qsl(init_data, keep_blank_values=True))\n    received = pairs.pop(\"hash\", \"\")\n    check = \"\\n\".join(f\"{k}={v}\" for k, v in sorted(pairs.items()))\n    secret = hmac.new(b\"WebAppData\", bot_token.encode(), hashlib.sha256).digest()\n    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()\n    if not hmac.compare_digest(expected, received):\n        raise ValueError(\"invalid initData hash\")\n    if time.time() - int(pairs.get(\"auth_date\", 0)) > max_age:\n        raise ValueError(\"initData expired\")\n    return pairs  # user id comes from here, never from the client body"
+        },
+        {
+          "label": "Node.js",
+          "code": "import { createHmac, timingSafeEqual } from \"node:crypto\";\n\nexport function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = createHmac(\"sha256\", \"WebAppData\").update(botToken).digest();\n  const expected = createHmac(\"sha256\", secret).update(check).digest(\"hex\");\n  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(hash))) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// Cloudflare Workers (Web Crypto)\nasync function hmac(key, data) {\n  const k = await crypto.subtle.importKey(\"raw\", key, { name: \"HMAC\", hash: \"SHA-256\" }, false, [\"sign\"]);\n  return new Uint8Array(await crypto.subtle.sign(\"HMAC\", k, new TextEncoder().encode(data)));\n}\nexport async function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = await hmac(new TextEncoder().encode(\"WebAppData\"), botToken);\n  const digest = await hmac(secret, check);\n  const expected = [...digest].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  if (expected !== hash) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG006",
+      "title_fa": "اعتماد به user_id ارسالی از کاربر",
+      "title_en": "Trusting a client-sent user_id",
+      "severity": "high",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 21,
+      "evidence": "user_id = data[\"user_id\"] # trusted from the client: IDOR",
+      "explanation_fa": "اگر سرور user_id را از بدنه یا کوئری درخواست بگیرد، هرکس می‌تواند شناسهٔ دیگری را بفرستد و جای او وارد شود (IDOR).",
+      "fix_fa": "شناسهٔ کاربر را فقط از initData اعتبارسنجی‌شده روی سرور استخراج کنید، نه از ورودی کاربر.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import hashlib, hmac, time\nfrom urllib.parse import parse_qsl\n\ndef validate_init_data(init_data: str, bot_token: str, max_age: int = 3600) -> dict:\n    pairs = dict(parse_qsl(init_data, keep_blank_values=True))\n    received = pairs.pop(\"hash\", \"\")\n    check = \"\\n\".join(f\"{k}={v}\" for k, v in sorted(pairs.items()))\n    secret = hmac.new(b\"WebAppData\", bot_token.encode(), hashlib.sha256).digest()\n    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()\n    if not hmac.compare_digest(expected, received):\n        raise ValueError(\"invalid initData hash\")\n    if time.time() - int(pairs.get(\"auth_date\", 0)) > max_age:\n        raise ValueError(\"initData expired\")\n    return pairs  # user id comes from here, never from the client body"
+        },
+        {
+          "label": "Node.js",
+          "code": "import { createHmac, timingSafeEqual } from \"node:crypto\";\n\nexport function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = createHmac(\"sha256\", \"WebAppData\").update(botToken).digest();\n  const expected = createHmac(\"sha256\", secret).update(check).digest(\"hex\");\n  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(hash))) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// Cloudflare Workers (Web Crypto)\nasync function hmac(key, data) {\n  const k = await crypto.subtle.importKey(\"raw\", key, { name: \"HMAC\", hash: \"SHA-256\" }, false, [\"sign\"]);\n  return new Uint8Array(await crypto.subtle.sign(\"HMAC\", k, new TextEncoder().encode(data)));\n}\nexport async function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = await hmac(new TextEncoder().encode(\"WebAppData\"), botToken);\n  const digest = await hmac(secret, check);\n  const expected = [...digest].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  if (expected !== hash) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG006",
+      "title_fa": "اعتماد به user_id ارسالی از کاربر",
+      "title_en": "Trusting a client-sent user_id",
+      "severity": "high",
+      "confidence": "medium",
+      "path": "frontend.js",
+      "line": 8,
+      "evidence": "body: JSON.stringify({ user_id: user.id }),",
+      "explanation_fa": "اگر سرور user_id را از بدنه یا کوئری درخواست بگیرد، هرکس می‌تواند شناسهٔ دیگری را بفرستد و جای او وارد شود (IDOR).",
+      "fix_fa": "شناسهٔ کاربر را فقط از initData اعتبارسنجی‌شده روی سرور استخراج کنید، نه از ورودی کاربر.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import hashlib, hmac, time\nfrom urllib.parse import parse_qsl\n\ndef validate_init_data(init_data: str, bot_token: str, max_age: int = 3600) -> dict:\n    pairs = dict(parse_qsl(init_data, keep_blank_values=True))\n    received = pairs.pop(\"hash\", \"\")\n    check = \"\\n\".join(f\"{k}={v}\" for k, v in sorted(pairs.items()))\n    secret = hmac.new(b\"WebAppData\", bot_token.encode(), hashlib.sha256).digest()\n    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()\n    if not hmac.compare_digest(expected, received):\n        raise ValueError(\"invalid initData hash\")\n    if time.time() - int(pairs.get(\"auth_date\", 0)) > max_age:\n        raise ValueError(\"initData expired\")\n    return pairs  # user id comes from here, never from the client body"
+        },
+        {
+          "label": "Node.js",
+          "code": "import { createHmac, timingSafeEqual } from \"node:crypto\";\n\nexport function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = createHmac(\"sha256\", \"WebAppData\").update(botToken).digest();\n  const expected = createHmac(\"sha256\", secret).update(check).digest(\"hex\");\n  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(hash))) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// Cloudflare Workers (Web Crypto)\nasync function hmac(key, data) {\n  const k = await crypto.subtle.importKey(\"raw\", key, { name: \"HMAC\", hash: \"SHA-256\" }, false, [\"sign\"]);\n  return new Uint8Array(await crypto.subtle.sign(\"HMAC\", k, new TextEncoder().encode(data)));\n}\nexport async function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = await hmac(new TextEncoder().encode(\"WebAppData\"), botToken);\n  const digest = await hmac(secret, check);\n  const expected = [...digest].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  if (expected !== hash) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG009",
+      "title_fa": "مسیر وب‌هوک بدون رمز محافظت شده است",
+      "title_en": "Webhook route without a secret",
+      "severity": "high",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 12,
+      "evidence": "@app.route(\"/webhook\", methods=[\"POST\"])",
+      "explanation_fa": "بله هدر رمز مخفی برای وب‌هوک نمی‌فرستد؛ اگر مسیر وب‌هوک حدس‌زدنی باشد، هرکس می‌تواند آپدیت جعلی به ربات بفرستد.",
+      "fix_fa": "یک مسیر تصادفی و طولانی برای وب‌هوک بگذارید (مثلاً /webhook/<32+ کاراکتر تصادفی>) و در هر درخواست آن را با مقدار محیطی مقایسه کنید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "WEBHOOK_SECRET = os.environ[\"WEBHOOK_SECRET\"]\n# route: /webhook/{secret}  ->  if secret != WEBHOOK_SECRET: return 404"
+        },
+        {
+          "label": "Node.js",
+          "code": "app.post(\"/webhook/:secret\", (req, res) => {\n  if (req.params.secret !== process.env.WEBHOOK_SECRET) return res.sendStatus(404);\n});"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "if (url.pathname !== `/webhook/${env.WEBHOOK_SECRET}`) return new Response(\"not found\", { status: 404 });"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG014",
+      "title_fa": "رمز یا پسورد به‌صورت ثابت در کد نوشته شده است",
+      "title_en": "Hardcoded secret in code",
+      "severity": "high",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 4,
+      "evidence": "ADMIN_PASSWORD = <redacted sha256:c1c493ea16>",
+      "explanation_fa": "رمز ثابت داخل کد با هر کپی از پروژه پخش می‌شود و عوض‌کردنش یعنی تغییر کد و انتشار دوباره.",
+      "fix_fa": "رمز را به متغیر محیطی یا secret manager منتقل کنید و مقدار فعلی را عوض کنید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import os\nADMIN_PASSWORD = os.environ[\"ADMIN_PASSWORD\"]"
+        },
+        {
+          "label": "Node.js",
+          "code": "const adminPassword = process.env.ADMIN_PASSWORD;"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// wrangler secret put ADMIN_PASSWORD\nexport default { async fetch(req, env) { const pw = env.ADMIN_PASSWORD; } };"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG007",
+      "title_fa": "نشانه‌ای از اعتبارسنجی initData روی سرور دیده نشد",
+      "title_en": "No server-side initData validation signal found",
+      "severity": "high",
+      "confidence": "low",
+      "path": "",
+      "line": 0,
+      "evidence": "mini-app signal found, no validation signal",
+      "explanation_fa": "در پروژه نشانهٔ مینی‌اپ هست ولی هیچ کدی برای بررسی امضای initData پیدا نشد؛ احتمالاً هویت کاربر بررسی نمی‌شود.",
+      "fix_fa": "اعتبارسنجی initData را روی سرور پیاده کنید (نمونه‌کدها پایین آمده‌اند). اگر اعتبارسنجی در سرویس دیگری انجام می‌شود، این هشدار را نادیده بگیرید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import hashlib, hmac, time\nfrom urllib.parse import parse_qsl\n\ndef validate_init_data(init_data: str, bot_token: str, max_age: int = 3600) -> dict:\n    pairs = dict(parse_qsl(init_data, keep_blank_values=True))\n    received = pairs.pop(\"hash\", \"\")\n    check = \"\\n\".join(f\"{k}={v}\" for k, v in sorted(pairs.items()))\n    secret = hmac.new(b\"WebAppData\", bot_token.encode(), hashlib.sha256).digest()\n    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()\n    if not hmac.compare_digest(expected, received):\n        raise ValueError(\"invalid initData hash\")\n    if time.time() - int(pairs.get(\"auth_date\", 0)) > max_age:\n        raise ValueError(\"initData expired\")\n    return pairs  # user id comes from here, never from the client body"
+        },
+        {
+          "label": "Node.js",
+          "code": "import { createHmac, timingSafeEqual } from \"node:crypto\";\n\nexport function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = createHmac(\"sha256\", \"WebAppData\").update(botToken).digest();\n  const expected = createHmac(\"sha256\", secret).update(check).digest(\"hex\");\n  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(hash))) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// Cloudflare Workers (Web Crypto)\nasync function hmac(key, data) {\n  const k = await crypto.subtle.importKey(\"raw\", key, { name: \"HMAC\", hash: \"SHA-256\" }, false, [\"sign\"]);\n  return new Uint8Array(await crypto.subtle.sign(\"HMAC\", k, new TextEncoder().encode(data)));\n}\nexport async function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = await hmac(new TextEncoder().encode(\"WebAppData\"), botToken);\n  const digest = await hmac(secret, check);\n  const expected = [...digest].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  if (expected !== hash) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG010",
+      "title_fa": "محافظت ادمین فقط در رابط کاربری است",
+      "title_en": "Admin protection only in the UI",
+      "severity": "high",
+      "confidence": "low",
+      "path": "frontend.js",
+      "line": 3,
+      "evidence": "const isAdmin = user.id === 12345;",
+      "explanation_fa": "پنهان‌کردن دکمهٔ ادمین امنیت نیست؛ اگر سرور شناسهٔ ادمین را بررسی نکند، هرکس مستقیم API ادمین را صدا می‌زند.",
+      "fix_fa": "در هر endpoint ادمین، روی سرور و بعد از اعتبارسنجی initData، شناسهٔ کاربر را با فهرست ادمین‌ها مقایسه کنید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import hashlib, hmac, time\nfrom urllib.parse import parse_qsl\n\ndef validate_init_data(init_data: str, bot_token: str, max_age: int = 3600) -> dict:\n    pairs = dict(parse_qsl(init_data, keep_blank_values=True))\n    received = pairs.pop(\"hash\", \"\")\n    check = \"\\n\".join(f\"{k}={v}\" for k, v in sorted(pairs.items()))\n    secret = hmac.new(b\"WebAppData\", bot_token.encode(), hashlib.sha256).digest()\n    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()\n    if not hmac.compare_digest(expected, received):\n        raise ValueError(\"invalid initData hash\")\n    if time.time() - int(pairs.get(\"auth_date\", 0)) > max_age:\n        raise ValueError(\"initData expired\")\n    return pairs  # user id comes from here, never from the client body"
+        },
+        {
+          "label": "Node.js",
+          "code": "import { createHmac, timingSafeEqual } from \"node:crypto\";\n\nexport function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = createHmac(\"sha256\", \"WebAppData\").update(botToken).digest();\n  const expected = createHmac(\"sha256\", secret).update(check).digest(\"hex\");\n  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(hash))) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// Cloudflare Workers (Web Crypto)\nasync function hmac(key, data) {\n  const k = await crypto.subtle.importKey(\"raw\", key, { name: \"HMAC\", hash: \"SHA-256\" }, false, [\"sign\"]);\n  return new Uint8Array(await crypto.subtle.sign(\"HMAC\", k, new TextEncoder().encode(data)));\n}\nexport async function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = await hmac(new TextEncoder().encode(\"WebAppData\"), botToken);\n  const digest = await hmac(secret, check);\n  const expected = [...digest].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  if (expected !== hash) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG010",
+      "title_fa": "محافظت ادمین فقط در رابط کاربری است",
+      "title_en": "Admin protection only in the UI",
+      "severity": "high",
+      "confidence": "low",
+      "path": "frontend.js",
+      "line": 4,
+      "evidence": "if (isAdmin) document.getElementById(\"admin-panel\").style.display = \"block\";",
+      "explanation_fa": "پنهان‌کردن دکمهٔ ادمین امنیت نیست؛ اگر سرور شناسهٔ ادمین را بررسی نکند، هرکس مستقیم API ادمین را صدا می‌زند.",
+      "fix_fa": "در هر endpoint ادمین، روی سرور و بعد از اعتبارسنجی initData، شناسهٔ کاربر را با فهرست ادمین‌ها مقایسه کنید.",
+      "snippets": [
+        {
+          "label": "Python",
+          "code": "import hashlib, hmac, time\nfrom urllib.parse import parse_qsl\n\ndef validate_init_data(init_data: str, bot_token: str, max_age: int = 3600) -> dict:\n    pairs = dict(parse_qsl(init_data, keep_blank_values=True))\n    received = pairs.pop(\"hash\", \"\")\n    check = \"\\n\".join(f\"{k}={v}\" for k, v in sorted(pairs.items()))\n    secret = hmac.new(b\"WebAppData\", bot_token.encode(), hashlib.sha256).digest()\n    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()\n    if not hmac.compare_digest(expected, received):\n        raise ValueError(\"invalid initData hash\")\n    if time.time() - int(pairs.get(\"auth_date\", 0)) > max_age:\n        raise ValueError(\"initData expired\")\n    return pairs  # user id comes from here, never from the client body"
+        },
+        {
+          "label": "Node.js",
+          "code": "import { createHmac, timingSafeEqual } from \"node:crypto\";\n\nexport function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = createHmac(\"sha256\", \"WebAppData\").update(botToken).digest();\n  const expected = createHmac(\"sha256\", secret).update(check).digest(\"hex\");\n  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(hash))) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "// Cloudflare Workers (Web Crypto)\nasync function hmac(key, data) {\n  const k = await crypto.subtle.importKey(\"raw\", key, { name: \"HMAC\", hash: \"SHA-256\" }, false, [\"sign\"]);\n  return new Uint8Array(await crypto.subtle.sign(\"HMAC\", k, new TextEncoder().encode(data)));\n}\nexport async function validateInitData(initData, botToken, maxAge = 3600) {\n  const params = new URLSearchParams(initData);\n  const hash = params.get(\"hash\") ?? \"\";\n  params.delete(\"hash\");\n  const check = [...params.entries()].sort().map(([k, v]) => `${k}=${v}`).join(\"\\n\");\n  const secret = await hmac(new TextEncoder().encode(\"WebAppData\"), botToken);\n  const digest = await hmac(secret, check);\n  const expected = [...digest].map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n  if (expected !== hash) throw new Error(\"invalid hash\");\n  if (Date.now() / 1000 - Number(params.get(\"auth_date\")) > maxAge) throw new Error(\"expired\");\n  return Object.fromEntries(params);\n}"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG011",
+      "title_fa": "CORS برای همهٔ دامنه‌ها باز است",
+      "title_en": "Wildcard CORS",
+      "severity": "medium",
+      "confidence": "high",
+      "path": "app.py",
+      "line": 35,
+      "evidence": "response.headers[\"Access-Control-Allow-Origin\"] = \"*\"",
+      "explanation_fa": "Access-Control-Allow-Origin: * یعنی هر سایتی می‌تواند از مرورگر کاربر به API شما درخواست بفرستد؛ همراه با credential خطرناک‌تر می‌شود.",
+      "fix_fa": "فقط دامنهٔ مینی‌اپ خودتان را در CORS مجاز کنید.",
+      "snippets": [
+        {
+          "label": "Node.js",
+          "code": "app.use(cors({ origin: \"https://your-miniapp.example\" }));"
+        },
+        {
+          "label": "Cloudflare Workers",
+          "code": "headers.set(\"Access-Control-Allow-Origin\", \"https://your-miniapp.example\");"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG004",
+      "title_fa": "فایل .env از گیت پنهان نشده است",
+      "title_en": ".env is not git-ignored",
+      "severity": "medium",
+      "confidence": "medium",
+      "path": ".env",
+      "line": 1,
+      "evidence": ".env",
+      "explanation_fa": "فایل .env در پروژه هست ولی در .gitignore نیست؛ با یک کامیت اشتباهی همهٔ رمزها منتشر می‌شوند.",
+      "fix_fa": "خط .env را به .gitignore اضافه کنید و یک .env.example بدون مقدار واقعی برای بقیه بگذارید.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG015",
+      "title_fa": "حالت دیباگ روشن است",
+      "title_en": "Debug mode enabled",
+      "severity": "medium",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 9,
+      "evidence": "DEBUG = True",
+      "explanation_fa": "حالت دیباگ در محیط واقعی خطاها و گاهی کنسول تعاملی را به کاربر نشان می‌دهد.",
+      "fix_fa": "دیباگ را فقط با متغیر محیطی و پیش‌فرض خاموش فعال کنید.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG015",
+      "title_fa": "حالت دیباگ روشن است",
+      "title_en": "Debug mode enabled",
+      "severity": "medium",
+      "confidence": "medium",
+      "path": "app.py",
+      "line": 40,
+      "evidence": "app.run(debug=True)",
+      "explanation_fa": "حالت دیباگ در محیط واقعی خطاها و گاهی کنسول تعاملی را به کاربر نشان می‌دهد.",
+      "fix_fa": "دیباگ را فقط با متغیر محیطی و پیش‌فرض خاموش فعال کنید.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG012",
+      "title_fa": "نشانه‌ای از Content-Security-Policy دیده نشد",
+      "title_en": "No CSP signal found",
+      "severity": "medium",
+      "confidence": "low",
+      "path": "",
+      "line": 0,
+      "evidence": "server code found, no CSP signal",
+      "explanation_fa": "بدون CSP، یک XSS ساده می‌تواند اسکریپت مهاجم را در مینی‌اپ اجرا کند و initData را بدزدد.",
+      "fix_fa": "هدر Content-Security-Policy سخت‌گیرانه بگذارید و فقط منابع لازم را مجاز کنید.",
+      "snippets": [
+        {
+          "label": "Cloudflare Workers",
+          "code": "headers.set(\"Content-Security-Policy\", \"default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'\");"
+        },
+        {
+          "label": "Node.js",
+          "code": "app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: [\"'self'\"] } } }));"
+        }
+      ]
+    },
+    {
+      "rule_id": "BG013",
+      "title_fa": "هدرهای امنیتی پایه دیده نشدند",
+      "title_en": "Basic security headers not found",
+      "severity": "low",
+      "confidence": "low",
+      "path": "",
+      "line": 0,
+      "evidence": "server code found, no security-header signal",
+      "explanation_fa": "هدرهایی مثل X-Content-Type-Options و Referrer-Policy جلوی چند حملهٔ ساده را می‌گیرند و بودنشان نشانهٔ سخت‌سازی سرور است.",
+      "fix_fa": "X-Content-Type-Options: nosniff و Referrer-Policy: no-referrer و قابلیت‌های اضافی مرورگر را با Permissions-Policy ببندید.",
+      "snippets": []
+    },
+    {
+      "rule_id": "BG016",
+      "title_fa": "نشانه‌ای از محدودیت نرخ درخواست دیده نشد",
+      "title_en": "No rate-limit signal found",
+      "severity": "low",
+      "confidence": "low",
+      "path": "",
+      "line": 0,
+      "evidence": "sensitive route found, no rate-limit signal",
+      "explanation_fa": "endpointهای لاگین، ادمین و پرداخت بدون rate limit هدف حملهٔ حدس رمز و سوءاستفادهٔ انبوه می‌شوند.",
+      "fix_fa": "برای مسیرهای حساس rate limit و قفل موقت بعد از چند تلاش ناموفق بگذارید.",
+      "snippets": []
+    }
+  ]
+}

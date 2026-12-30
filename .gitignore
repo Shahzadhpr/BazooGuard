@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.env
+# Intentionally vulnerable fixture with obviously fake values only:
+!examples/vulnerable-app/.env
+.pytest_cache/
+.mypy_cache/

@@ -1,0 +1,22 @@
+# Changelog
+
+## 1.0.0 — 2026-12-30
+
+- First complete release.
+- Static scan of Bale/Telegram bot and mini-app projects: leaked bot tokens,
+  frontend secrets, committed `.env`, `initDataUnsafe` trust, client-sent
+  `user_id`, missing `initData` validation / `auth_date` expiry, unprotected
+  webhook routes, UI-only admin protection, wildcard CORS, missing CSP and
+  security headers, client-trusted payment success, hardcoded secrets, debug
+  mode and missing rate-limit signals.
+- Scored Persian report (0–100) with severity, confidence, redacted evidence
+  and fix snippets for Python, Node.js and Cloudflare Workers.
+- Outputs: terminal, HTML (Persian RTL), JSON, SARIF. CI-friendly exit codes
+  and `--fail-on` threshold.
+- Opt-in live checks (`--url`) and authorised `initData` tamper tests
+  (`--tamper-url --i-have-permission`). No network by default; bot tokens are
+  never requested or stored.
+- Zero runtime dependencies (Python standard library only).
+- GitHub Action, cross-platform CI, and a release workflow that builds
+  standalone binaries for Windows, macOS (Apple Silicon + Intel) and Linux
+  (x64 + arm64) with SHA-256 checksums.
