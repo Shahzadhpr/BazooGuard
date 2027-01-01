@@ -9,6 +9,10 @@
   render left-to-right (e.g. `initDataUnsafe`), and each finding shows the
   single most relevant fix snippet in a dark code box instead of repeating
   every language variant.
+- The Vazirmatn font (SIL OFL) is now bundled with the package and the
+  standalone binaries, so PDF reports render identically on every system
+  with no system-font dependency. `--font` / `BAZOOGUARD_FONT` still
+  override it.
 
 ## 1.1.0 — 2026-12-30
 

@@ -36,3 +36,8 @@ Issues = "https://github.com/Shahzadhpr/BazooGuard/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Bundled Vazirmatn font (SIL OFL) so PDF reports render identically
+# everywhere, with no system-font dependency.
+[tool.setuptools.package-data]
+bazooguard = ["assets/fonts/*.ttf", "assets/fonts/OFL.txt"]

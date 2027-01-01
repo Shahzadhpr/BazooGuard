@@ -109,7 +109,7 @@ bazooguard scan ./my-bot --fail-on medium
 # Skip paths (repeatable)
 bazooguard scan ./my-bot --exclude 'examples/*' --exclude 'tests/*'
 
-# Custom Persian font for the PDF, if auto-detection misses yours
+# Optional: your own Persian font for the PDF (Vazirmatn is bundled by default)
 bazooguard scan ./my-bot --output report.pdf --font /path/to/Vazirmatn.ttf
 ```
 
@@ -168,7 +168,7 @@ Found a vulnerability in BazooGuard itself? See [SECURITY.md](SECURITY.md).
 - BazooGuard is a focused auditor for common bot/mini-app mistakes — **not a replacement for a full penetration test**.
 - Some rules are absence-of-signal heuristics ("no validation code seen"), so false positives and false negatives are possible; confidence labels and inline suppression exist for exactly that.
 - It scans code you give it locally; it cannot see a closed backend you don't have access to.
-- PDF reports need a Persian-capable system font (auto-detected; `--font` overrides). On Linux, DejaVu or Vazirmatn works well.
+- PDF reports use the bundled Vazirmatn font (SIL OFL), so they render the same on every system; `--font` overrides it if you prefer another font.
 
 ## Development
 

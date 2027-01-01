@@ -2,15 +2,17 @@
 
 The core scanner stays zero-dependency; this module imports fpdf2 lazily
 and raises :class:`PdfReportError` with a clear Persian message when the
-extra or a Persian-capable system font is missing. No font binary is
-bundled in the repository: a system font is discovered, or the user can
-point at one with ``--font`` / ``BAZOOGUARD_FONT``.
+extra is missing. The Vazirmatn font (SIL OFL, see
+``assets/fonts/OFL.txt``) is bundled with the package so the report looks
+the same on every system; ``--font`` / ``BAZOOGUARD_FONT`` still override
+it, and system fonts remain a fallback if the bundled files are absent.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -66,8 +68,38 @@ class PdfReportError(RuntimeError):
     """PDF report cannot be produced (missing extra or font)."""
 
 
+def bundled_font() -> tuple[Path, Path] | None:
+    """Return the bundled Vazirmatn (regular, bold) paths, if present.
+
+    Works from a source checkout, an installed wheel (package data), and a
+    PyInstaller onefile binary (fonts added with ``--add-data`` land under
+    ``sys._MEIPASS/bazooguard/assets/fonts``).
+    """
+    roots: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        roots.append(Path(meipass) / "bazooguard" / "assets" / "fonts")
+    try:
+        from importlib.resources import files
+
+        roots.append(Path(str(files(__package__) / "assets" / "fonts")))
+    except Exception:  # pragma: no cover - resources unavailable
+        pass
+    roots.append(Path(__file__).resolve().parent / "assets" / "fonts")
+    for root in roots:
+        regular = root / "Vazirmatn-Regular.ttf"
+        bold = root / "Vazirmatn-Bold.ttf"
+        if regular.is_file():
+            return regular, bold if bold.is_file() else regular
+    return None
+
+
 def find_font(explicit: str | None = None) -> tuple[Path, Path]:
-    """Return (regular, bold) font paths or raise PdfReportError."""
+    """Return (regular, bold) font paths or raise PdfReportError.
+
+    Priority: explicit ``--font`` / ``BAZOOGUARD_FONT``, then the bundled
+    Vazirmatn, then system fonts as a fallback.
+    """
     chosen = explicit or os.environ.get("BAZOOGUARD_FONT")
     if chosen:
         regular = Path(chosen).expanduser()
@@ -77,6 +109,9 @@ def find_font(explicit: str | None = None) -> tuple[Path, Path]:
             regular.name.replace("Regular", "Bold").replace("-regular", "-bold")
         )
         return regular, bold_guess if bold_guess.is_file() else regular
+    bundled = bundled_font()
+    if bundled is not None:
+        return bundled
     for regular_name, bold_name in _FONT_CANDIDATES:
         regular = Path(regular_name).expanduser()
         if regular.is_file():

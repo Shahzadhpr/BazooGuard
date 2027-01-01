@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,7 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bazooguard.cli import main, resolve_format, scan_project  # noqa: E402
 from bazooguard.live import LiveCheckError, check_live_url, run_tamper_tests, validate_url  # noqa: E402
 from bazooguard.models import Confidence, Finding, Severity  # noqa: E402
-from bazooguard.pdf_report import PdfReportError, find_font, isolate_latin, render_pdf
+from bazooguard.pdf_report import (
+    PdfReportError,
+    bundled_font,
+    find_font,
+    isolate_latin,
+    render_pdf,
+)
 from bazooguard.redaction import redact  # noqa: E402
 from bazooguard.reports import render_html, render_json, render_sarif, render_terminal  # noqa: E402
 from bazooguard.scoring import grade, score  # noqa: E402
@@ -277,6 +284,22 @@ class PdfReportTests(unittest.TestCase):
     def test_missing_font_path_is_clear_error(self):
         with self.assertRaises(PdfReportError):
             find_font("/nonexistent/font.ttf")
+
+    def test_bundled_vazirmatn_font_is_found(self):
+        bundled = bundled_font()
+        self.assertIsNotNone(bundled)
+        regular, bold = bundled
+        self.assertEqual(regular.name, "Vazirmatn-Regular.ttf")
+        self.assertEqual(bold.name, "Vazirmatn-Bold.ttf")
+        self.assertTrue(regular.is_file())
+        self.assertTrue(bold.is_file())
+        # OFL licence ships next to the fonts.
+        self.assertTrue((regular.parent / "OFL.txt").is_file())
+
+    def test_find_font_defaults_to_bundled(self):
+        with unittest.mock.patch.dict("os.environ", {}, clear=True):
+            regular, _bold = find_font()
+        self.assertEqual(regular.name, "Vazirmatn-Regular.ttf")
 
     def test_render_pdf_bytes(self):
         try:
