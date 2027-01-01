@@ -55,8 +55,8 @@ def render_sarif(result: ScanResult) -> str:
             "id": finding.rule_id,
             "name": finding.rule_id,
             "shortDescription": {"text": finding.title_en},
-            "fullDescription": {"text": finding.explanation_fa},
-            "help": {"text": finding.fix_fa},
+            "fullDescription": {"text": finding.explanation_en},
+            "help": {"text": finding.fix_en},
             "properties": {"severity": finding.severity.value, "tags": ["security", "bale"]},
         })
         location: dict = {}
@@ -68,7 +68,7 @@ def render_sarif(result: ScanResult) -> str:
         sarif_results.append({
             "ruleId": finding.rule_id,
             "level": level[finding.severity],
-            "message": {"text": f"{finding.title_fa} — {finding.evidence}".strip(" —")},
+            "message": {"text": f"{finding.title_en} — {finding.evidence}".strip(" —")},
             "locations": [location] if location else [],
             "properties": {"confidence": finding.confidence.value},
         })
@@ -93,32 +93,33 @@ def render_terminal(result: ScanResult, color: bool = False) -> str:
     meta = _meta(result)
     counts = meta["counts"]
     lines = [
-        paint("🛡️  BazooGuard | بازوگارد", "\033[38;5;43m", color, bold=True),
-        f"🎯 هدف: {result.target}",
-        f"📄 فایل‌های بررسی‌شده: {result.files_scanned}",
-        f"🏆 امتیاز امنیت: {meta['score']}/100 ({meta['grade']})  "
+        paint("🛡️  BazooGuard", "\033[38;5;43m", color, bold=True),
+        f"🎯 Target: {result.target}",
+        f"📄 Files scanned: {result.files_scanned}",
+        f"🏆 Security score: {meta['score']}/100 ({meta['grade']})  "
         f"{score_bar(meta['score'], color)}",
-        "🔴 بحرانی: {critical} | 🟠 بالا: {high} | 🟡 متوسط: {medium} | "
-        "🔵 کم: {low}".format(**counts),
+        "🔴 Critical: {critical} | 🟠 High: {high} | 🟡 Medium: {medium} | "
+        "🔵 Low: {low}".format(**counts),
         "",
     ]
     if not result.findings:
-        lines.append("✅ مشکلی پیدا نشد. (این یعنی در بررسی‌های بازوگارد چیزی دیده نشد، نه تضمین امنیت کامل.)")
+        lines.append("✅ No issues found. (That means BazooGuard's checks saw "
+                     "nothing — not a guarantee of complete security.)")
     for finding in result.sorted_findings():
-        where = f"{finding.path}:{finding.line}" if finding.path else "بررسی زنده/کلی"
-        badge = paint(f"[{finding.severity.label_fa}]",
+        where = f"{finding.path}:{finding.line}" if finding.path else "live/general check"
+        badge = paint(f"[{finding.severity.label_en}]",
                       SEVERITY_COLOR[finding.severity], color, bold=True)
         lines.append(
             f"{SEVERITY_EMOJI[finding.severity]} {badge} {finding.rule_id} "
-            f"{finding.title_fa} ({finding.confidence.label_fa})"
+            f"{finding.title_en} ({finding.confidence.label_en})"
         )
         lines.append(f"    📍 {where}")
         if finding.evidence:
-            lines.append(f"    🔎 شاهد: {finding.evidence}")
-        lines.append(f"    ⚠️  چرا مهم است: {finding.explanation_fa}")
-        lines.append(f"    🔧 راه اصلاح: {finding.fix_fa}")
+            lines.append(f"    🔎 Evidence: {finding.evidence}")
+        lines.append(f"    ⚠️  Why it matters: {finding.explanation_en}")
+        lines.append(f"    🔧 Fix: {finding.fix_en}")
         lines.append("")
-    lines.append("فقط روی ربات خودتان یا با اجازهٔ کتبی صاحب آن تست کنید.")
+    lines.append("Only test your own bot, or one whose owner authorised you in writing.")
     return "\n".join(lines) + "\n"
 
 

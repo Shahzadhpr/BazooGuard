@@ -1,7 +1,7 @@
 """Persian RTL PDF report (optional ``pdf`` extra: fpdf2 + uharfbuzz).
 
 The core scanner stays zero-dependency; this module imports fpdf2 lazily
-and raises :class:`PdfReportError` with a clear Persian message when the
+and raises :class:`PdfReportError` with a clear English message when the
 extra is missing. The Vazirmatn font (SIL OFL, see
 ``assets/fonts/OFL.txt``) is bundled with the package so the report looks
 the same on every system; ``--font`` / ``BAZOOGUARD_FONT`` still override
@@ -104,7 +104,7 @@ def find_font(explicit: str | None = None) -> tuple[Path, Path]:
     if chosen:
         regular = Path(chosen).expanduser()
         if not regular.is_file():
-            raise PdfReportError(f"خطا: فونت پیدا نشد: {chosen}")
+            raise PdfReportError(f"Error: font not found: {chosen}")
         bold_guess = regular.with_name(
             regular.name.replace("Regular", "Bold").replace("-regular", "-bold")
         )
@@ -118,8 +118,8 @@ def find_font(explicit: str | None = None) -> tuple[Path, Path]:
             bold = Path(bold_name).expanduser()
             return regular, bold if bold.is_file() else regular
     raise PdfReportError(
-        "خطا: فونت فارسی روی سیستم پیدا نشد. یک فونت فارسی (مثل Vazirmatn یا "
-        "Noto Naskh Arabic) نصب کنید یا مسیرش را با --font بدهید."
+        "Error: no Persian font found on this system. Install one "
+        "(e.g. Vazirmatn or Noto Naskh Arabic) or pass its path with --font."
     )
 
 
@@ -181,9 +181,9 @@ def render_pdf(result: ScanResult, font: str | None = None) -> bytes:
         from fpdf import FPDF
     except ImportError as error:  # pragma: no cover - exercised via message
         raise PdfReportError(
-            "خطا: برای گزارش PDF افزونهٔ pdf لازم است:\n"
+            "Error: the PDF report needs the pdf extra:\n"
             "  pip install \"bazooguard[pdf]\"\n"
-            "نسخه‌های آمادهٔ Releases این قابلیت را داخلی دارند."
+            "The ready-made Releases binaries include it."
         ) from error
     regular, bold = find_font(font)
     value = score(result.findings)
@@ -220,7 +220,8 @@ def render_pdf(result: ScanResult, font: str | None = None) -> bytes:
         pdf.set_text_shaping(True)  # complex-text shaping via uharfbuzz
     except Exception as error:  # missing uharfbuzz
         raise PdfReportError(
-            "خطا: برای شکل‌دهی درست متن فارسی بستهٔ uharfbuzz لازم است:\n"
+            "Error: correct Persian text shaping needs the uharfbuzz "
+            "package:\n"
             "  pip install \"bazooguard[pdf]\""
         ) from error
     pdf.add_page()

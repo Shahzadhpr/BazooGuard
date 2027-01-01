@@ -204,12 +204,23 @@ def check_webhook_secret(ctx: RuleContext) -> list[Finding]:
             findings.append(make(
                 BG009, Confidence.MEDIUM, source, number, line.strip(),
                 explanation_fa="تلگرام می‌تواند هدر رمز مخفی بفرستد؛ بدون secret_token هرکس می‌تواند آپدیت جعلی به مسیر وب‌هوک بفرستد.",
-                fix_fa="هنگام setWebhook مقدار secret_token تصادفی بدهید و هدر X-Telegram-Bot-Api-Secret-Token را در هر درخواست بررسی کنید."))
+                fix_fa="هنگام setWebhook مقدار secret_token تصادفی بدهید و هدر X-Telegram-Bot-Api-Secret-Token را در هر درخواست بررسی کنید.",
+                explanation_en="Telegram can send a secret header; without a "
+                               "secret_token anyone can post fake updates to "
+                               "the webhook path.",
+                fix_en="Pass a random secret_token to setWebhook and check the "
+                       "X-Telegram-Bot-Api-Secret-Token header on every request."))
         elif platforms == {"bale"}:
             findings.append(make(
                 BG009, Confidence.MEDIUM, source, number, line.strip(),
                 explanation_fa="بله هدر رمز مخفی برای وب‌هوک نمی‌فرستد؛ اگر مسیر وب‌هوک حدس‌زدنی باشد، هرکس می‌تواند آپدیت جعلی به ربات بفرستد.",
-                fix_fa="یک مسیر تصادفی و طولانی برای وب‌هوک بگذارید (مثلاً /webhook/<32+ کاراکتر تصادفی>) و در هر درخواست آن را با مقدار محیطی مقایسه کنید."))
+                fix_fa="یک مسیر تصادفی و طولانی برای وب‌هوک بگذارید (مثلاً /webhook/<32+ کاراکتر تصادفی>) و در هر درخواست آن را با مقدار محیطی مقایسه کنید.",
+                explanation_en="Bale sends no secret webhook header, so a "
+                               "guessable webhook path lets anyone post fake "
+                               "updates to the bot.",
+                fix_en="Use a long random webhook path (e.g. /webhook/<32+ "
+                       "random chars>) and compare it against an environment "
+                       "value on every request."))
         else:
             findings.append(make(BG009, Confidence.MEDIUM, source, number, line.strip()))
     return findings[:3]
