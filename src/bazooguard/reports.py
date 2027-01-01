@@ -87,30 +87,36 @@ def render_sarif(result: ScanResult) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
-def render_terminal(result: ScanResult) -> str:
+def render_terminal(result: ScanResult, color: bool = False) -> str:
+    from .terminal_ui import SEVERITY_COLOR, SEVERITY_EMOJI, paint, score_bar
+
     meta = _meta(result)
     counts = meta["counts"]
     lines = [
-        "🛡️  BazooGuard | بازوگارد",
-        f"هدف: {result.target}",
-        f"فایل‌های بررسی‌شده: {result.files_scanned}  |  امتیاز امنیت: "
-        f"{meta['score']}/100 ({meta['grade']})",
-        "بحرانی: {critical} | بالا: {high} | متوسط: {medium} | کم: {low}".format(**counts),
+        paint("🛡️  BazooGuard | بازوگارد", "\033[38;5;43m", color, bold=True),
+        f"🎯 هدف: {result.target}",
+        f"📄 فایل‌های بررسی‌شده: {result.files_scanned}",
+        f"🏆 امتیاز امنیت: {meta['score']}/100 ({meta['grade']})  "
+        f"{score_bar(meta['score'], color)}",
+        "🔴 بحرانی: {critical} | 🟠 بالا: {high} | 🟡 متوسط: {medium} | "
+        "🔵 کم: {low}".format(**counts),
         "",
     ]
     if not result.findings:
         lines.append("✅ مشکلی پیدا نشد. (این یعنی در بررسی‌های بازوگارد چیزی دیده نشد، نه تضمین امنیت کامل.)")
     for finding in result.sorted_findings():
         where = f"{finding.path}:{finding.line}" if finding.path else "بررسی زنده/کلی"
+        badge = paint(f"[{finding.severity.label_fa}]",
+                      SEVERITY_COLOR[finding.severity], color, bold=True)
         lines.append(
-            f"[{finding.severity.label_fa}] {finding.rule_id} {finding.title_fa} "
-            f"({finding.confidence.label_fa})"
+            f"{SEVERITY_EMOJI[finding.severity]} {badge} {finding.rule_id} "
+            f"{finding.title_fa} ({finding.confidence.label_fa})"
         )
-        lines.append(f"    {where}")
+        lines.append(f"    📍 {where}")
         if finding.evidence:
-            lines.append(f"    شاهد: {finding.evidence}")
-        lines.append(f"    چرا مهم است: {finding.explanation_fa}")
-        lines.append(f"    راه اصلاح: {finding.fix_fa}")
+            lines.append(f"    🔎 شاهد: {finding.evidence}")
+        lines.append(f"    ⚠️  چرا مهم است: {finding.explanation_fa}")
+        lines.append(f"    🔧 راه اصلاح: {finding.fix_fa}")
         lines.append("")
     lines.append("فقط روی ربات خودتان یا با اجازهٔ کتبی صاحب آن تست کنید.")
     return "\n".join(lines) + "\n"

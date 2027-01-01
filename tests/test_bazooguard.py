@@ -15,7 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from bazooguard import cli as cli_module  # noqa: E402
 from bazooguard.cli import main, resolve_format, scan_project  # noqa: E402
+from bazooguard.terminal_ui import banner, supports_color  # noqa: E402
 from bazooguard.live import LiveCheckError, check_live_url, run_tamper_tests, validate_url  # noqa: E402
 from bazooguard.models import Confidence, Finding, Severity  # noqa: E402
 from bazooguard.pdf_report import (
@@ -191,6 +193,110 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("BG001", out)
         self.assertIn("BG018", out)
+
+
+class CliExperienceTests(unittest.TestCase):
+    def _run(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_banner_has_wordmark_and_shield(self):
+        text = banner()
+        self.assertIn("____", text)
+        self.assertIn("✓", text)
+        self.assertIn("بازوگارد", text)
+        self.assertNotIn("\033[", text)
+        self.assertIn("\033[", banner(color=True))
+
+    def test_help_variants_are_persian_with_examples(self):
+        for argv in (["--help"], ["-h"], ["help"]):
+            code, out, _ = self._run(argv)
+            self.assertEqual(code, 0)
+            self.assertIn("بازوگارد چیست؟", out)
+            self.assertIn("bazooguard scan ./my-bot --output report.pdf", out)
+            self.assertIn("--no-color", out)
+            self.assertNotIn("\033[", out)  # piped output: no colour
+
+    def test_no_args_non_interactive_shows_help(self):
+        with unittest.mock.patch.object(sys.stdin, "isatty", return_value=False):
+            code, out, _ = self._run([])
+        self.assertEqual(code, 0)
+        self.assertIn("استفادهٔ سریع", out)
+
+    def test_version_command(self):
+        code, out, _ = self._run(["version"])
+        self.assertEqual(code, 0)
+        self.assertIn("BazooGuard", out)
+
+    def test_color_disabled_by_no_color_env_and_flag(self):
+        tty = io.StringIO()
+        tty.isatty = lambda: True  # type: ignore[method-assign]
+        self.assertTrue(supports_color(tty))
+        self.assertFalse(supports_color(tty, no_color=True))
+        with unittest.mock.patch.dict("os.environ", {"NO_COLOR": "1"}):
+            self.assertFalse(supports_color(tty))
+        self.assertFalse(supports_color(io.StringIO()))  # pipe
+
+    def test_missing_path_suggests_close_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "my-bot").mkdir()
+            code, _, err = self._run(["scan", str(Path(tmp) / "my-bto")])
+        self.assertEqual(code, 2)
+        self.assertIn("منظورتان این بود؟", err)
+        self.assertIn("my-bot", err)
+
+    def test_drag_and_drop_folder_writes_pdf_beside_app(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "bot"
+            project.mkdir()
+            (project / "app.py").write_text("print('hi')\n", encoding="utf-8")
+            with unittest.mock.patch.object(cli_module, "render_pdf",
+                                            return_value=b"%PDF-fake"), \
+                    unittest.mock.patch.object(cli_module, "_report_dir",
+                                               return_value=Path(tmp)):
+                code, out, _ = self._run([str(project)])
+            self.assertEqual(code, 0)
+            self.assertTrue((Path(tmp) / "bazooguard-report.pdf").exists())
+            self.assertIn("گزارش ساخته شد", out)
+            self.assertIn("قدم بعدی", out)
+
+    def test_interactive_prompt_scans_entered_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "bot"
+            project.mkdir()
+            (project / "app.py").write_text("print('hi')\n", encoding="utf-8")
+            class _Tty(io.StringIO):
+                def isatty(self):
+                    return True
+
+            out_stream, err_stream = _Tty(), _Tty()
+            with unittest.mock.patch.object(sys, "stdin", _Tty()), \
+                    unittest.mock.patch.object(sys, "stdout", out_stream), \
+                    unittest.mock.patch.object(sys, "stderr", err_stream), \
+                    unittest.mock.patch("builtins.input", return_value=str(project)), \
+                    unittest.mock.patch.object(cli_module, "render_pdf",
+                                               return_value=b"%PDF-fake"), \
+                    unittest.mock.patch.object(cli_module, "_report_dir",
+                                               return_value=Path(tmp)):
+                code = main([])
+            out = out_stream.getvalue()
+            self.assertEqual(code, 0)
+            self.assertTrue((Path(tmp) / "bazooguard-report.pdf").exists())
+            self.assertIn("بازوگارد", out)
+
+    def test_rules_table_and_scan_summary(self):
+        code, out, _ = self._run(["rules", "--no-color"])
+        self.assertEqual(code, 0)
+        self.assertIn("قانون‌های بررسی", out)
+        self.assertIn("مجموع:", out)
+        code, out, _ = self._run(
+            ["scan", str(ROOT / "examples" / "vulnerable-app"), "--no-color"])
+        self.assertEqual(code, 1)
+        self.assertIn("امتیاز امنیت:", out)
+        self.assertIn("░", out)  # empty score bar at 0/100
+        self.assertNotIn("\033[", out)
 
 
 class _Handler(BaseHTTPRequestHandler):

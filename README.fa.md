@@ -93,6 +93,15 @@ pip install ".[pdf]"     # برای گزارش PDF این را هم نصب کن�
 </div>
 
 ```bash
+# حالت تعاملی: مسیر پوشهٔ ربات را می‌پرسد و گزارش PDF می‌سازد
+bazooguard
+
+# کشیدن و انداختن: پوشهٔ ربات را روی فایل اجرایی بیندازید یا مستقیم بدهید
+bazooguard ./my-bot
+
+# راهنمای فارسی با مثال
+bazooguard --help
+
 # اسکن پوشهٔ فعلی و گزارش در ترمینال
 bazooguard scan
 
@@ -106,6 +115,9 @@ bazooguard scan ./my-bot --format sarif --output report.sarif
 
 # فهرست همهٔ قانون‌ها
 bazooguard rules
+
+# بدون رنگ (متغیر NO_COLOR هم کار می‌کند)
+bazooguard scan ./my-bot --no-color
 ```
 
 <div dir="rtl">

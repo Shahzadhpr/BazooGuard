@@ -85,6 +85,15 @@ Or install the wheel from Releases: `pip install bazooguard-1.1.0-py3-none-any.w
 ## Usage
 
 ```bash
+# Interactive mode: asks for the bot folder and writes a PDF report
+bazooguard
+
+# Drag-and-drop: drop the bot folder onto the executable, or pass it directly
+bazooguard ./my-bot
+
+# Persian help with examples
+bazooguard --help
+
 # Scan the current folder, report in the terminal
 bazooguard scan
 
@@ -98,6 +107,9 @@ bazooguard scan ./my-bot --format sarif --output report.sarif
 
 # List all rules
 bazooguard rules
+
+# No colours (the NO_COLOR env var works too)
+bazooguard scan ./my-bot --no-color
 ```
 
 Useful flags:
