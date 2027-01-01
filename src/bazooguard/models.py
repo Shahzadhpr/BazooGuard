@@ -18,6 +18,16 @@ class Severity(Enum):
         return {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}[self.value]
 
     @property
+    def label_en(self) -> str:
+        return {
+            "critical": "CRITICAL",
+            "high": "HIGH",
+            "medium": "MEDIUM",
+            "low": "LOW",
+            "info": "INFO",
+        }[self.value]
+
+    @property
     def label_fa(self) -> str:
         return {
             "critical": "بحرانی",
@@ -38,6 +48,10 @@ class Confidence(Enum):
         return {"high": 1.0, "medium": 0.7, "low": 0.4}[self.value]
 
     @property
+    def label_en(self) -> str:
+        return {"high": "confirmed", "medium": "likely", "low": "needs review"}[self.value]
+
+    @property
     def label_fa(self) -> str:
         return {"high": "قطعی", "medium": "محتمل", "low": "نیازمند بررسی"}[self.value]
 
@@ -51,6 +65,8 @@ class Finding:
     confidence: Confidence
     explanation_fa: str
     fix_fa: str
+    explanation_en: str = ""
+    fix_en: str = ""
     path: str = ""
     line: int = 0
     evidence: str = ""  # always redacted before it reaches a Finding
@@ -68,6 +84,8 @@ class Finding:
             "evidence": self.evidence,
             "explanation_fa": self.explanation_fa,
             "fix_fa": self.fix_fa,
+            "explanation_en": self.explanation_en,
+            "fix_en": self.fix_en,
             "snippets": [{"label": label, "code": code} for label, code in self.snippets],
         }
 

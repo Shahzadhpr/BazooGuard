@@ -52,7 +52,7 @@ def scan_project(root: Path, excludes: list[str] | None = None,
                  progress=None) -> ScanResult:
     discovery = discover(root)
     if progress:
-        progress(f"در حال بررسی {len(discovery.files)} فایل")
+        progress(f"Scanning {len(discovery.files)} files")
     ctx = RuleContext(files=discovery.files, tracked=git_tracked_files(root))
     findings = run_static_rules(ctx)
     if excludes:
@@ -70,13 +70,13 @@ def scan_project(root: Path, excludes: list[str] | None = None,
 
 
 class _Parser(argparse.ArgumentParser):
-    """argparse with Persian, helpful errors instead of English usage dumps."""
+    """argparse with friendly, helpful errors instead of usage dumps."""
 
     def error(self, message: str):  # noqa: D102 - argparse hook
         color = supports_color(sys.stderr)
-        print(paint(f"❌ خطا: {message}", "\033[31m", color, bold=True),
+        print(paint(f"❌ Error: {message}", "\033[31m", color, bold=True),
               file=sys.stderr)
-        print("برای دیدن راهنما و مثال‌ها اجرا کنید: bazooguard --help",
+        print("Run bazooguard --help for help and examples.",
               file=sys.stderr)
         raise SystemExit(2)
 
@@ -84,38 +84,38 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="bazooguard",
-        description="بازوگارد — اسکنر امنیتی ربات و مینی‌اپ بله و تلگرام",
+        description="BazooGuard — security scanner for Bale & Telegram bots and mini apps",
         add_help=False,
     )
     parser.add_argument("--version", "-V", action="version",
                         version=f"BazooGuard {__version__}")
     parser.add_argument("--no-color", action="store_true",
-                        help="بدون رنگ")
+                        help="disable colours")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    scan = sub.add_parser("scan", help="اسکن پروژهٔ محلی ربات/مینی‌اپ",
+    scan = sub.add_parser("scan", help="scan a local bot/mini-app project",
                           add_help=False)
-    scan.add_argument("path", nargs="?", default=".", help="مسیر پروژه (پیش‌فرض: پوشهٔ فعلی)")
+    scan.add_argument("path", nargs="?", default=".", help="project path (default: current folder)")
     scan.add_argument("--format", choices=[*_FORMATS, "pdf"], default=None,
-                      help="قالب گزارش؛ با --output از پسوند فایل فهمیده می‌شود "
-                           "و پیش‌فرض فایل گزارش PDF است")
-    scan.add_argument("--output", "-o", help="نوشتن گزارش در فایل به‌جای ترمینال")
-    scan.add_argument("--font", help="مسیر فونت فارسی برای گزارش PDF (اختیاری)")
+                      help="report format; with --output it follows the file "
+                           "suffix and defaults to PDF")
+    scan.add_argument("--output", "-o", help="write the report to a file instead of the terminal")
+    scan.add_argument("--font", help="path to a Persian font for the PDF report (optional)")
     scan.add_argument(
         "--fail-on", choices=["critical", "high", "medium", "low", "never"],
-        default="high", help="حداقل شدت برای کد خروجی ۱ (پیش‌فرض: high)",
+        default="high", help="minimum severity for exit code 1 (default: high)",
     )
     scan.add_argument("--exclude", action="append", default=[], metavar="GLOB",
-                      help="حذف مسیر از گزارش، مثلاً 'examples/*' (قابل تکرار)")
-    scan.add_argument("--url", help="بررسی زندهٔ هدرها/CORS این آدرس (اختیاری، شبکه لازم است)")
+                      help="drop matching paths from the report, e.g. 'examples/*' (repeatable)")
+    scan.add_argument("--url", help="live header/CORS check of this URL (optional, needs network)")
     scan.add_argument("--tamper-url",
-                      help="تست دستکاری initData روی endpoint خودتان یا با اجازهٔ صاحب آن")
+                      help="initData tamper test on your own endpoint, or one whose owner authorised you")
     scan.add_argument("--i-have-permission", action="store_true",
-                      help="تأیید می‌کنم اجازهٔ تست این endpoint را دارم")
-    scan.add_argument("--no-color", action="store_true", help="بدون رنگ")
+                      help="confirm I have permission to test this endpoint")
+    scan.add_argument("--no-color", action="store_true", help="disable colours")
 
-    rules = sub.add_parser("rules", help="فهرست قانون‌های بررسی", add_help=False)
-    rules.add_argument("--no-color", action="store_true", help="بدون رنگ")
+    rules = sub.add_parser("rules", help="list every check", add_help=False)
+    rules.add_argument("--no-color", action="store_true", help="disable colours")
     return parser
 
 
@@ -128,15 +128,15 @@ def _exit_code(result: ScanResult, fail_on: str) -> int:
 
 def _path_error(root: Path) -> int:
     color = supports_color(sys.stderr)
-    print(paint(f"❌ خطا: مسیر پروژه پیدا نشد: {root}", "\033[31m", color, bold=True),
+    print(paint(f"❌ Error: project path not found: {root}", "\033[31m", color, bold=True),
           file=sys.stderr)
     parent = root.parent if str(root.parent) else Path(".")
     if parent.is_dir():
         names = [p.name for p in parent.iterdir() if p.is_dir()]
         close = difflib.get_close_matches(root.name, names, n=3, cutoff=0.5)
         for name in close:
-            print(f"   منظورتان این بود؟ {parent / name}", file=sys.stderr)
-    print("مثال درست: bazooguard scan ./my-bot --output report.pdf", file=sys.stderr)
+            print(f"   Did you mean: {parent / name}", file=sys.stderr)
+    print("Example: bazooguard scan ./my-bot --output report.pdf", file=sys.stderr)
     return 2
 
 
@@ -150,11 +150,11 @@ def _report_dir() -> Path:
 def _next_step(result: ScanResult) -> str:
     counts = result.counts()
     if counts["critical"] or counts["high"]:
-        return ("👉 قدم بعدی: اول یافته‌های بحرانی و بالا را با راه‌حل داخل "
-                "گزارش اصلاح کنید، بعد دوباره اسکن بگیرید.")
+        return ("👉 Next step: fix the critical and high findings first "
+                "using the fixes in the report, then scan again.")
     if result.findings:
-        return "👉 قدم بعدی: یافته‌های باقی‌مانده را مرور کنید و اصلاحشان کنید."
-    return "🎉 قدم بعدی: چیزی برای اصلاح نیست؛ بعد از هر تغییر مهم دوباره اسکن بگیرید."
+        return "👉 Next step: review the remaining findings and fix them."
+    return "🎉 Next step: nothing to fix; scan again after every important change."
 
 
 def _run_scan(root: Path, *, output: str | None, report_format: str,
@@ -164,26 +164,26 @@ def _run_scan(root: Path, *, output: str | None, report_format: str,
     color = supports_color(sys.stdout, no_color)
     if show_banner:
         sys.stdout.write(banner(color))
-    spinner = Spinner("در حال اسکن پروژه",
+    spinner = Spinner("Scanning the project",
                       enabled=sys.stderr.isatty() and not no_color)
     try:
         with spinner:
             result = scan_project(root.resolve(), excludes=excludes,
                                   progress=spinner.update)
             if url:
-                spinner.update("در حال بررسی زندهٔ آدرس")
+                spinner.update("Running the live URL check")
                 result.live_url = url
                 result.findings.extend(check_live_url(url))
             if tamper_url:
-                spinner.update("در حال تست دستکاری initData")
+                spinner.update("Running initData tamper tests")
                 result.findings.extend(
                     run_tamper_tests(tamper_url, permission_confirmed=True))
     except (LiveCheckError, OSError) as error:
-        print(f"❌ خطای بررسی زنده: {error}", file=sys.stderr)
+        print(f"❌ Live check failed: {error}", file=sys.stderr)
         return 2
 
     if report_format == "pdf" and not output:
-        print("❌ خطا: گزارش PDF باید در فایل نوشته شود؛ --output report.pdf را اضافه کنید.",
+        print("❌ Error: the PDF report must be written to a file; add --output report.pdf.",
               file=sys.stderr)
         return 2
     try:
@@ -199,12 +199,12 @@ def _run_scan(root: Path, *, output: str | None, report_format: str,
         print(str(error), file=sys.stderr)
         return 2
     except OSError as error:
-        print(f"❌ خطا: گزارش نوشته نشد: {error}", file=sys.stderr)
+        print(f"❌ Error: could not write the report: {error}", file=sys.stderr)
         return 2
     if output:
         # A file report still deserves the coloured summary in the terminal.
         sys.stdout.write(render_terminal(result, color=color))
-        print(paint(f"📄 گزارش ساخته شد: {Path(output).resolve()}",
+        print(paint(f"📄 Report written: {Path(output).resolve()}",
                     "\033[32m", color, bold=True))
         print(_next_step(result))
     return _exit_code(result, fail_on)
@@ -223,34 +223,34 @@ def _scan_to_pdf(root: Path, no_color: bool = False) -> int:
 def _interactive(no_color: bool = False) -> int:
     color = supports_color(sys.stdout, no_color)
     sys.stdout.write(banner(color))
-    print("مسیر پوشهٔ کد ربات یا مینی‌اپ را وارد کنید "
-          "(برای پوشهٔ فعلی فقط Enter بزنید):")
+    print("Enter the path to your bot or mini-app code folder "
+          "(press Enter for the current folder):")
     while True:
         try:
-            raw = input("📁 مسیر پوشه: ").strip().strip('"').strip("'")
+            raw = input("📁 Folder path: ").strip().strip('"').strip("'")
         except (EOFError, KeyboardInterrupt):
-            print("\nخداحافظ! 👋")
+            print("\nBye! 👋")
             return 2
         root = Path(raw) if raw else Path(".")
         if root.is_dir():
             return _scan_to_pdf(root, no_color=no_color)
         _path_error(root)
-        print("دوباره تلاش کنید، یا با Ctrl+C خارج شوید.")
+        print("Try again, or press Ctrl+C to quit.")
 
 
 def _print_rules(no_color: bool = False) -> int:
     color = supports_color(sys.stdout, no_color)
     sys.stdout.write(banner(color))
-    print(paint("📋 قانون‌های بررسی بازوگارد", "\033[38;5;43m", color, bold=True))
+    print(paint("📋 BazooGuard checks", "\033[38;5;43m", color, bold=True))
     print("─" * 72)
     for rule in ALL_RULES:
-        badge = paint(f"{SEVERITY_EMOJI[rule.severity]} {rule.severity.label_fa}",
+        badge = paint(f"{SEVERITY_EMOJI[rule.severity]} {rule.severity.label_en}",
                       SEVERITY_COLOR[rule.severity], color, bold=True)
         print(f"{paint(rule.rule_id, '\033[36m', color, bold=True)}  "
-              f"{badge:<22}  {rule.title_fa}")
+              f"{badge:<22}  {rule.title_en}")
     print("─" * 72)
-    print(f"مجموع: {len(ALL_RULES)} قانون ایستا؛ بررسی‌های زنده (BG101 تا BG105) "
-          "با --url و --tamper-url فعال می‌شوند.")
+    print(f"Total: {len(ALL_RULES)} static checks; live checks (BG101-BG105) "
+          "run with --url and --tamper-url.")
     return 0
 
 
@@ -283,8 +283,8 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         return _path_error(root)
     if args.tamper_url and not args.i_have_permission:
-        print("❌ خطا: تست دستکاری فقط با اجازهٔ صاحب ربات مجاز است؛ "
-              "--i-have-permission را اضافه کنید.", file=sys.stderr)
+        print("❌ Error: tamper tests are only allowed with the bot owner's "
+              "permission; add --i-have-permission.", file=sys.stderr)
         return 2
     report_format = resolve_format(args.format, args.output)
     # Banner for human-facing runs; machine formats to stdout stay clean.

@@ -62,18 +62,18 @@ class LiveCheckError(ValueError):
 def validate_url(url: str) -> urllib.parse.ParseResult:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise LiveCheckError("آدرس باید با http:// یا https:// شروع شود.")
+        raise LiveCheckError("The URL must start with http:// or https://.")
     if parsed.username or parsed.password:
-        raise LiveCheckError("آدرس نباید نام کاربری یا رمز داشته باشد.")
+        raise LiveCheckError("The URL must not contain a username or password.")
     host = parsed.hostname.lower()
     if host in _BLOCKED_HOSTS:
-        raise LiveCheckError("این آدرس برای بررسی زنده مجاز نیست.")
+        raise LiveCheckError("This address is not allowed for live checks.")
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         ip = None
     if ip is not None and ip.is_link_local:
-        raise LiveCheckError("آدرس link-local برای بررسی زنده مجاز نیست.")
+        raise LiveCheckError("Link-local addresses are not allowed for live checks.")
     return parsed
 
 
@@ -84,7 +84,7 @@ class _LimitedRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         self.count += 1
         if self.count > MAX_REDIRECTS:
-            raise LiveCheckError("تعداد هدایت‌ها بیش از حد مجاز است.")
+            raise LiveCheckError("Too many redirects.")
         validate_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -151,8 +151,8 @@ def run_tamper_tests(url: str, *, permission_confirmed: bool) -> list[Finding]:
     """Send at most three clearly-labelled requests to an authorised endpoint."""
     if not permission_confirmed:
         raise LiveCheckError(
-            "تست دستکاری فقط با اجازهٔ صاحب ربات مجاز است؛ "
-            "برای تأیید اجازه، --i-have-permission را اضافه کنید."
+            "Tamper tests are only allowed with the bot owner's permission; "
+            "add --i-have-permission to confirm you have it."
         )
     validate_url(url)
     findings: list[Finding] = []
