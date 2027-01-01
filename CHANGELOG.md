@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2027-01-01
+
+- 22 new bot-focused checks (BG019–BG040), each with a safe-pattern
+  exemption, honest confidence and positive/negative tests: SQL/command
+  injection, XSS, path traversal, SSRF, eval/exec, weak crypto, insecure
+  JWT, unchecked uploads, open redirect, unsafe deserialization, secrets
+  in logs, trusting callback_data / deep-link parameters / user file_id,
+  bot payment confirmation without amount/payload checks, group admin
+  commands without an admin check, webhook replay, token or internal
+  errors leaked to users, sensitive commands without rate limiting, and
+  plain-text password storage. Bot user input (message, callback, inline
+  query, uploaded file names, mini-app requests) is tracked to the sink,
+  so safe code stays silent: DeutschPlus Bale, Shopino and
+  Admin-Dashboard still scan 100/100.
+- Faster scans (about 4x on real projects): rules share cached file
+  lists, joined text, compiled patterns, signal answers, per-file taint
+  and code lines, and each rule pre-filters files by cheap trigger
+  substrings. No behaviour or result changes, no new dependencies.
 
 - English command line: banner, help, errors, interactive prompt, spinner, `rules` table and the terminal report are now in English (Persian renders badly in terminals). The PDF and HTML reports stay Persian. Every rule gained an English explanation and fix for the terminal report.
 - Accuracy audit (no false alarms): server-side initData validation anywhere
