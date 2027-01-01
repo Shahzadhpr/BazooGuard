@@ -81,6 +81,146 @@ class RuleMeta:
     snippets: tuple[tuple[str, str], ...] = ()
 
 
+
+# English explanation/fix per rule, used by the terminal report.
+# The Persian text stays on RuleMeta for the PDF/HTML reports.
+EN_TEXT: dict[str, tuple[str, str]] = {
+    "BG001": (
+        "A bot token is the bot itself: anyone holding it can send messages "
+        "as the bot and read its data.",
+        "Revoke the token in BotFather / Bale right away and issue a new one, "
+        "then keep it only in a server environment variable. Deleting it from "
+        "the code is not enough; it stays in git history.",
+    ),
+    "BG002": (
+        "VITE_ and NEXT_PUBLIC_ variables are baked into the browser "
+        "JavaScript bundle, where anyone can read them.",
+        "Move the secret to the server and expose it only through an "
+        "authenticated API; rotate the leaked value too.",
+    ),
+    "BG003": (
+        "A .env file usually holds tokens and passwords; once committed, "
+        "everyone with repo access can read them all.",
+        "Remove it from git (git rm --cached .env), add it to .gitignore, "
+        "and rotate every secret inside it.",
+    ),
+    "BG004": (
+        "The .env file exists but is not in .gitignore, so one careless "
+        "commit publishes every secret in it.",
+        "Add a .env line to .gitignore and ship a .env.example with no "
+        "real values for everyone else.",
+    ),
+    "BG014": (
+        "A hardcoded secret spreads with every copy of the project, and "
+        "rotating it means changing code and redeploying.",
+        "Move it to an environment variable or secret manager and rotate "
+        "the current value.",
+    ),
+    "BG005": (
+        "initDataUnsafe can be tampered with by the user; identity is only "
+        "trustworthy when the server verifies the initData signature.",
+        "Send the raw initData to the server and verify its signature and "
+        "auth_date there; use initDataUnsafe for display only.",
+    ),
+    "BG006": (
+        "If the server takes user_id from the request body or query, anyone "
+        "can send someone else's id and act as them (IDOR).",
+        "Take the user id only from server-validated initData, never from "
+        "client input.",
+    ),
+    "BG007": (
+        "Mini-app signals exist but no code verifying the initData signature "
+        "was found; user identity is probably not checked.",
+        "Implement initData validation on the server (snippets are in the "
+        "PDF/HTML report). Ignore this if validation runs in another service.",
+    ),
+    "BG008": (
+        "Without an auth_date check, a leaked old initData stays usable "
+        "forever.",
+        "Reject the request when auth_date is older than, say, one hour.",
+    ),
+    "BG009": (
+        "Bale sends no secret webhook header, so a guessable webhook path "
+        "lets anyone post fake updates to the bot.",
+        "Use a long random webhook path (e.g. /webhook/<32+ random chars>) "
+        "and compare it against an environment value on every request.",
+    ),
+    "BG010": (
+        "Hiding the admin button is not security; if the server does not "
+        "check the admin id, anyone can call the admin API directly.",
+        "On every admin endpoint, after validating initData on the server, "
+        "compare the user id against your admin list.",
+    ),
+    "BG017": (
+        "An HTTP webhook means bot updates and the token can be sniffed or "
+        "tampered with in transit.",
+        "Serve the webhook only over HTTPS with a valid certificate.",
+    ),
+    "BG011": (
+        "Access-Control-Allow-Origin: * lets any website call your API from "
+        "a visitor's browser; with credentials it gets dangerous.",
+        "Allow only your own mini-app origin in CORS.",
+    ),
+    "BG012": (
+        "Without a CSP, one simple XSS can run attacker script inside the "
+        "mini app and steal initData.",
+        "Set a strict Content-Security-Policy header and allow only the "
+        "sources you need.",
+    ),
+    "BG013": (
+        "Headers like X-Content-Type-Options and Referrer-Policy block a "
+        "few simple attacks and signal a hardened server.",
+        "Set X-Content-Type-Options: nosniff and Referrer-Policy: "
+        "no-referrer, and close extra browser features with Permissions-Policy.",
+    ),
+    "BG015": (
+        "Debug mode in production shows errors, and sometimes an interactive "
+        "console, to visitors.",
+        "Enable debug only through an environment variable, off by default.",
+    ),
+    "BG016": (
+        "Login, admin and payment endpoints without a rate limit invite "
+        "password guessing and bulk abuse.",
+        "Add rate limiting and a temporary lockout after a few failed "
+        "attempts on sensitive routes.",
+    ),
+    "BG018": (
+        "If the server believes the client's word that payment succeeded, "
+        "anyone gets the subscription or product for free.",
+        "Always verify the payment server-side with the gateway "
+        "(verify/inquiry) and match amount and order against your own "
+        "record; never trust a status sent from the frontend.",
+    ),
+    "BG101": (
+        "The live mini-app response has no basic security headers, so the "
+        "browser protects the user less.",
+        "Set Content-Security-Policy, X-Content-Type-Options and "
+        "Referrer-Policy on every response.",
+    ),
+    "BG102": (
+        "The live server returns Access-Control-Allow-Origin: *, so any "
+        "website can call the API.",
+        "Allow only your own mini-app origin.",
+    ),
+    "BG103": (
+        "A mini app over HTTP means initData and user data can be sniffed "
+        "in transit.",
+        "Enable HTTPS with a valid certificate and redirect HTTP to HTTPS.",
+    ),
+    "BG104": (
+        "In the authorised test the server did not reject missing, forged "
+        "or expired initData, so user identity can be faked.",
+        "Enforce initData signature and auth_date validation on the server "
+        "and reject invalid requests with 401.",
+    ),
+    "BG105": (
+        "The response was neither a clear rejection (401/403) nor a clear "
+        "acceptance (200); check by hand that the right endpoint was chosen.",
+        "Pick the mini app's auth endpoint and re-test with the owner's "
+        "permission.",
+    ),
+}
+
 _NON_PROD_DIRS = {
     "tests", "test", "__tests__", "fixtures", "fixture", "examples", "example",
     "samples", "sample", "docs", "doc", "e2e", "spec", "mocks", "__mocks__",
@@ -146,7 +286,9 @@ class RuleContext:
 def make(meta: RuleMeta, confidence: Confidence, source: SourceFile | None = None,
          line: int = 0, evidence: str = "",
          severity: Severity | None = None, explanation_fa: str | None = None,
-         fix_fa: str | None = None) -> Finding:
+         fix_fa: str | None = None, explanation_en: str | None = None,
+         fix_en: str | None = None) -> Finding:
+    default_en = EN_TEXT.get(meta.rule_id, ("", ""))
     return Finding(
         rule_id=meta.rule_id,
         title_fa=meta.title_fa,
@@ -155,6 +297,8 @@ def make(meta: RuleMeta, confidence: Confidence, source: SourceFile | None = Non
         confidence=confidence,
         explanation_fa=explanation_fa or meta.explanation_fa,
         fix_fa=fix_fa or meta.fix_fa,
+        explanation_en=explanation_en or default_en[0],
+        fix_en=fix_en or default_en[1],
         path=source.rel if source else "",
         line=line,
         evidence=redact(evidence) if evidence else "",

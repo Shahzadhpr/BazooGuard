@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -186,7 +187,7 @@ class CliTests(unittest.TestCase):
             "--tamper-url", "http://127.0.0.1:9/api/auth",
         ])
         self.assertEqual(code, 2)
-        self.assertIn("اجازه", err)
+        self.assertIn("permission", err)
 
     def test_rules_command(self):
         code, out, _ = self._run(["rules"])
@@ -206,15 +207,15 @@ class CliExperienceTests(unittest.TestCase):
         text = banner()
         self.assertIn("____", text)
         self.assertIn("✓", text)
-        self.assertIn("بازوگارد", text)
+        self.assertIn("BazooGuard", text)
         self.assertNotIn("\033[", text)
         self.assertIn("\033[", banner(color=True))
 
-    def test_help_variants_are_persian_with_examples(self):
+    def test_help_variants_are_english_with_examples(self):
         for argv in (["--help"], ["-h"], ["help"]):
             code, out, _ = self._run(argv)
             self.assertEqual(code, 0)
-            self.assertIn("بازوگارد چیست؟", out)
+            self.assertIn("What is BazooGuard?", out)
             self.assertIn("bazooguard scan ./my-bot --output report.pdf", out)
             self.assertIn("--no-color", out)
             self.assertNotIn("\033[", out)  # piped output: no colour
@@ -223,7 +224,22 @@ class CliExperienceTests(unittest.TestCase):
         with unittest.mock.patch.object(sys.stdin, "isatty", return_value=False):
             code, out, _ = self._run([])
         self.assertEqual(code, 0)
-        self.assertIn("استفادهٔ سریع", out)
+        self.assertIn("Quick start", out)
+
+    def test_terminal_output_has_no_persian(self):
+        # Persian renders badly in terminals: CLI text is English only,
+        # while the PDF/HTML reports stay Persian.
+        persian = re.compile(r"[\u0600-\u06FF]")
+        for argv in (["--help"], ["rules", "--no-color"],
+                     ["scan", str(ROOT / "examples" / "vulnerable-app"),
+                      "--no-color"]):
+            _, out, err = self._run(argv)
+            self.assertIsNone(persian.search(out), argv)
+            self.assertIsNone(persian.search(err), argv)
+        result = scan_project(ROOT / "examples" / "vulnerable-app")
+        for finding in result.findings:
+            self.assertTrue(finding.explanation_en, finding.rule_id)
+            self.assertTrue(finding.fix_en, finding.rule_id)
 
     def test_version_command(self):
         code, out, _ = self._run(["version"])
@@ -244,7 +260,7 @@ class CliExperienceTests(unittest.TestCase):
             (Path(tmp) / "my-bot").mkdir()
             code, _, err = self._run(["scan", str(Path(tmp) / "my-bto")])
         self.assertEqual(code, 2)
-        self.assertIn("منظورتان این بود؟", err)
+        self.assertIn("Did you mean", err)
         self.assertIn("my-bot", err)
 
     def test_drag_and_drop_folder_writes_pdf_beside_app(self):
@@ -259,8 +275,8 @@ class CliExperienceTests(unittest.TestCase):
                 code, out, _ = self._run([str(project)])
             self.assertEqual(code, 0)
             self.assertTrue((Path(tmp) / "bazooguard-report.pdf").exists())
-            self.assertIn("گزارش ساخته شد", out)
-            self.assertIn("قدم بعدی", out)
+            self.assertIn("Report written", out)
+            self.assertIn("Next step", out)
 
     def test_interactive_prompt_scans_entered_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -284,17 +300,17 @@ class CliExperienceTests(unittest.TestCase):
             out = out_stream.getvalue()
             self.assertEqual(code, 0)
             self.assertTrue((Path(tmp) / "bazooguard-report.pdf").exists())
-            self.assertIn("بازوگارد", out)
+            self.assertIn("BazooGuard", out)
 
     def test_rules_table_and_scan_summary(self):
         code, out, _ = self._run(["rules", "--no-color"])
         self.assertEqual(code, 0)
-        self.assertIn("قانون‌های بررسی", out)
-        self.assertIn("مجموع:", out)
+        self.assertIn("BazooGuard checks", out)
+        self.assertIn("Total:", out)
         code, out, _ = self._run(
             ["scan", str(ROOT / "examples" / "vulnerable-app"), "--no-color"])
         self.assertEqual(code, 1)
-        self.assertIn("امتیاز امنیت:", out)
+        self.assertIn("Security score:", out)
         self.assertIn("░", out)  # empty score bar at 0/100
         self.assertNotIn("\033[", out)
 

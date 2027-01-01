@@ -1,4 +1,4 @@
-"""Terminal presentation: banner, colours, spinner and Persian help.
+"""Terminal presentation: banner, colours, spinner and English help.
 
 Standard library only. Colour is used only on a real terminal and is
 disabled by ``--no-color``, the ``NO_COLOR`` environment variable, or
@@ -100,11 +100,11 @@ def paint(text: str, color: str, enabled: bool, bold: bool = False) -> str:
 def banner(color: bool = False) -> str:
     lines = [paint(line, TEAL, color, bold=True) for line in _SHIELD]
     lines += [paint(line, CYAN, color, bold=True) for line in _WORDMARK]
-    tagline = "🛡️  بازوگارد — اسکنر امنیتی ربات و مینی‌اپ بله و تلگرام"
+    tagline = "🛡️  BazooGuard — security scanner for Bale & Telegram bots and mini apps"
     lines.append(paint(tagline, TEAL, color, bold=True))
     lines.append(paint(
-        f"نسخهٔ {__version__} · قبل از بقیه، رباتت رو خودت هک کن · "
-        "فقط روی ربات خودتان یا با اجازهٔ صاحب آن تست کنید",
+        f"v{__version__} · Hack your own bot before someone else does · "
+        "Only test your own bot, or one whose owner gave you permission",
         GREY, color))
     return "\n".join(lines) + "\n"
 
@@ -120,50 +120,53 @@ def help_text(color: bool = False) -> str:
     h = lambda text: paint(text, TEAL, color, bold=True)  # noqa: E731
     c = lambda text: paint(text, CYAN, color)  # noqa: E731
     return f"""{banner(color)}
-{h("بازوگارد چیست؟")}
-  پوشهٔ کد ربات یا مینی‌اپ بله/تلگرام را بررسی می‌کند، اشتباه‌های رایج
-  امنیتی را پیدا می‌کند و گزارش فارسی می‌دهد؛ با امتیاز از ۱۰۰، شدت و
-  اطمینان هر یافته و راه‌حل آماده. بدون شبکه، مگر خودتان بخواهید.
+{h("What is BazooGuard?")}
+  It scans the code folder of a Bale/Telegram bot or mini app, finds the
+  common security mistakes, and reports them with a score out of 100, the
+  severity and confidence of every finding, and a ready-made fix.
+  The PDF and HTML reports are in Persian. No network unless you ask for it.
 
-{h("استفادهٔ سریع")}
-  {c("bazooguard")}                      اجرای تعاملی: مسیر پوشه را می‌پرسد و PDF می‌سازد
-  {c("bazooguard ./my-bot")}             اسکن همان پوشه و ساخت گزارش PDF
-                                     (پوشه را روی فایل اجرایی هم می‌شود کشید و انداخت)
-  {c("bazooguard scan ./my-bot")}        اسکن و نمایش گزارش در ترمینال
+{h("Quick start")}
+  {c("bazooguard")}                      Interactive mode: asks for the folder, writes a PDF
+  {c("bazooguard ./my-bot")}             Scan that folder and write a PDF report
+                                     (you can also drag the folder onto the executable)
+  {c("bazooguard scan ./my-bot")}        Scan and print the report in the terminal
   {c("bazooguard scan ./my-bot --output report.pdf")}
-                                     اسکن و ساخت گزارش PDF فارسی
+                                     Scan and write the Persian PDF report
 
-{h("دستورها")}
-  {c("scan [مسیر]")}     اسکن پروژهٔ محلی ربات/مینی‌اپ (پیش‌فرض: پوشهٔ فعلی)
-  {c("rules")}           فهرست همهٔ قانون‌های بررسی
-  {c("version")}         نمایش نسخه (همچنین --version و -V)
-  {c("help")}            همین راهنما (همچنین --help و -h)
+{h("Commands")}
+  {c("scan [path]")}     Scan a local bot/mini-app project (default: current folder)
+  {c("rules")}           List every check BazooGuard runs
+  {c("version")}         Show the version (also --version and -V)
+  {c("help")}            This help (also --help and -h)
 
-{h("گزینه‌های scan")}
-  {c("--output, -o فایل")}   نوشتن گزارش در فایل؛ قالب از پسوند فهمیده می‌شود
-                         (.pdf پیش‌فرض، .html، .json، .sarif، .txt)
-  {c("--format قالب")}       terminal | pdf | html | json | sarif
-  {c("--fail-on شدت")}      حداقل شدت برای کد خروجی ۱: critical|high|medium|low|never
-                         (پیش‌فرض: high؛ برای CI)
-  {c("--exclude الگو")}     حذف مسیر از گزارش، مثل 'examples/*' (قابل تکرار)
-  {c("--font مسیر")}        فونت فارسی دلخواه برای PDF (وزیرمتن داخل برنامه است)
-  {c("--url آدرس")}         بررسی زندهٔ هدرها و CORS مینی‌اپ خودتان (شبکه لازم است)
-  {c("--tamper-url آدرس")}  تست دستکاری initData روی endpoint خودتان یا با اجازهٔ صاحبش
-  {c("--i-have-permission")} تأیید اجازه برای تست دستکاری (بدون آن اجرا نمی‌شود)
-  {c("--no-color")}         بدون رنگ (متغیر NO_COLOR هم همین کار را می‌کند)
+{h("Scan options")}
+  {c("--output, -o FILE")}  Write the report to a file; format follows the suffix
+                         (.pdf by default, .html, .json, .sarif, .txt)
+  {c("--format FORMAT")}    terminal | pdf | html | json | sarif
+  {c("--fail-on LEVEL")}    Minimum severity for exit code 1:
+                         critical|high|medium|low|never (default: high, for CI)
+  {c("--exclude GLOB")}     Drop matching paths from the report, e.g. 'examples/*'
+                         (repeatable)
+  {c("--font PATH")}        Custom Persian font for the PDF (Vazirmatn is bundled)
+  {c("--url URL")}          Live header/CORS check of your own mini app (needs network)
+  {c("--tamper-url URL")}   initData tamper test on your own endpoint, or one whose
+                         owner authorised you
+  {c("--i-have-permission")} Confirm permission for the tamper test (required)
+  {c("--no-color")}         Disable colours (the NO_COLOR variable does the same)
 
-{h("مثال‌ها")}
+{h("Examples")}
   {c("bazooguard scan . --fail-on medium")}
   {c("bazooguard scan ./my-bot --exclude 'tests/*' --output report.html")}
   {c("bazooguard scan ./my-bot --url https://miniapp.example")}
   {c("bazooguard rules")}
 
-{h("کدهای خروجی")}
-  ۰ = در آستانهٔ --fail-on مشکلی نیست · ۱ = یافتهٔ مهم هست · ۲ = خطای استفاده یا اجرا
+{h("Exit codes")}
+  0 = nothing at or above --fail-on · 1 = important findings · 2 = usage/runtime error
 
-{h("نکتهٔ امنیتی")}
-  فقط ربات خودتان یا رباتی را که صاحبش صریحاً اجازه داده تست کنید.
-  بازوگارد هرگز توکن ربات را نمی‌خواهد و اسرار پیداشده را نمایش نمی‌دهد.
+{h("Stay authorised")}
+  Only test your own bot, or one whose owner explicitly authorised you.
+  BazooGuard never asks for the bot token and never prints found secrets.
 """
 
 
@@ -172,7 +175,7 @@ class Spinner:
 
     _FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
-    def __init__(self, message: str = "در حال اسکن", enabled: bool = False):
+    def __init__(self, message: str = "Scanning", enabled: bool = False):
         self.message = message
         self.enabled = enabled
         self._stop = threading.Event()
