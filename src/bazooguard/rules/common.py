@@ -7,7 +7,7 @@ not proof. Absence-of-signal rules are always low/medium confidence.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..discovery import SourceFile
 from ..models import Confidence, Finding, Severity
@@ -219,6 +219,139 @@ EN_TEXT: dict[str, tuple[str, str]] = {
         "Pick the mini app's auth endpoint and re-test with the owner's "
         "permission.",
     ),
+    "BG019": (
+        "Bot user text or callback data is pasted straight into a SQL query; "
+        "the user can reshape the query and read or delete other people's data.",
+        "Use a parameterized query: put ? or %s where the value goes and pass "
+        "the value separately to execute.",
+    ),
+    "BG020": (
+        "A user's name, message or text is put into the page with innerHTML; "
+        "they can run script in the mini app and steal other users' initData.",
+        "Use textContent for user text; if HTML is required, escape it or run "
+        "it through DOMPurify first.",
+    ),
+    "BG021": (
+        "Bot user input lands inside a shell command; any bot user can run "
+        "arbitrary commands on the server.",
+        "Run the command without a shell, with a fixed argument list, and pass "
+        "user input only as a separate argument.",
+    ),
+    "BG022": (
+        "A user-supplied file name or path is opened unchecked; ../ reaches "
+        "files outside the bot's folder.",
+        "Take only the base name (basename/secure_filename), resolve the path, "
+        "and check it stays inside the allowed folder.",
+    ),
+    "BG023": (
+        "The bot fetches a URL the user sent; it can be made to call the "
+        "internal network or cloud metadata endpoints.",
+        "Allow only listed hosts (allowlist) and reject private/internal "
+        "addresses.",
+    ),
+    "BG024": (
+        "Text sent by the user is executed with eval/exec; any bot user runs "
+        "arbitrary code on the server.",
+        "Never execute user input; for calculators use a safe parser such as "
+        "ast.literal_eval or an expression library.",
+    ),
+    "BG025": (
+        "A fast hash for passwords, insecure randomness for tokens/codes, or "
+        "comparing tokens with == invites guessing and timing attacks.",
+        "Use bcrypt/argon2 for passwords, secrets or crypto.randomBytes for "
+        "tokens, and hmac.compare_digest or timingSafeEqual for comparison.",
+    ),
+    "BG026": (
+        "A JWT with alg none, no verification, or a weak secret lets anyone "
+        "forge a token with an admin id.",
+        "Always verify the signature, pin the algorithm, and read a strong "
+        "secret from an environment variable.",
+    ),
+    "BG027": (
+        "A user-uploaded file is saved without extension/type checks; an "
+        "executable or script can be uploaded.",
+        "Check the extension and real type against an allowlist, give it a "
+        "random new name, and store it outside the web folder.",
+    ),
+    "BG028": (
+        "The redirect target comes from the user; the bot's official link can "
+        "send people to a phishing site.",
+        "Accept only internal paths or allowlisted hosts and reject full "
+        "external URLs.",
+    ),
+    "BG029": (
+        "pickle or yaml.load on received data lets the sender run code while "
+        "the data is being unpacked.",
+        "Use JSON for user data, yaml only with SafeLoader, and never accept "
+        "pickle from the network.",
+    ),
+    "BG030": (
+        "The token or a secret is printed to the logs; anyone who reads the "
+        "logs owns the bot.",
+        "Never log token/secret values; at most log whether they are set, "
+        "without the value.",
+    ),
+    "BG031": (
+        "User id, admin flag or ownership is read from callback_data; a user "
+        "can send a forged button carrying someone else's id.",
+        "Take identity only from from_user and check record ownership on the "
+        "server against that user; callback_data only carries the choice.",
+    ),
+    "BG032": (
+        "The start parameter is accepted as a user id, referrer or role "
+        "without checks; anyone can craft such a link.",
+        "Treat the start parameter as a referral code only and validate it "
+        "server-side; identity comes from from_user.",
+    ),
+    "BG033": (
+        "pre_checkout is approved without checking amount and invoice_payload, "
+        "or a successful payment is accepted without matching the amount; a "
+        "user can pay less or for a different order.",
+        "In pre_checkout match amount, currency and payload against your own "
+        "order before answering ok, and repeat the check on successful_payment.",
+    ),
+    "BG034": (
+        "A file_id from the user is sent or downloaded directly; a user can "
+        "fetch someone else's file by its id.",
+        "Check file ownership on the server and take file_id only from your "
+        "own record, never from user input.",
+    ),
+    "BG035": (
+        "Ban, kick, restrict or promote runs in a group with no check that "
+        "the sender is an admin; any group member can run the command.",
+        "Before a moderation command, fetch the sender with get_chat_member "
+        "and accept only administrators and the creator.",
+    ),
+    "BG036": (
+        "A webhook doing sensitive work does not check update_id for "
+        "duplicates; replaying one update can repeat a payment or activation.",
+        "Remember processed update_ids and reject duplicates; make sensitive "
+        "actions idempotent.",
+    ),
+    "BG037": (
+        "The bot token, or an API URL containing it, is sent to the user or "
+        "shown in an error; the recipient owns the bot.",
+        "Never send the token or a token-bearing URL to users, and never show "
+        "it in errors.",
+    ),
+    "BG038": (
+        "The exception text or stack trace is sent to the user, leaking "
+        "server internals, paths and queries.",
+        "Log the full error on the server only and give the user a short, "
+        "generic message.",
+    ),
+    "BG039": (
+        "A login, verification-code, payment or admin command has no rate "
+        "limit and invites guessing and bulk abuse.",
+        "Add per-user attempt limits and a temporary lockout after a few "
+        "failed attempts.",
+    ),
+    "BG040": (
+        "A user password is stored without a secure hash; one database leak "
+        "exposes every password.",
+        "Hash passwords only with bcrypt or argon2, and do not store "
+        "sensitive data you do not need.",
+    ),
 }
 
 _NON_PROD_DIRS = {
@@ -256,24 +389,43 @@ def is_comment_line(line: str) -> bool:
 class RuleContext:
     files: list[SourceFile]
     tracked: set[str] | None  # git-tracked paths, None if unknown
+    # Per-scan caches: rules share file lists, joined text, compiled
+    # patterns and signal answers instead of rescanning per rule.
+    _cache: dict = field(default_factory=dict, repr=False)
 
     def production_files(self) -> list[SourceFile]:
-        return [f for f in self.files if not is_non_production(f.rel)]
+        if "production" not in self._cache:
+            self._cache["production"] = [
+                f for f in self.files if not is_non_production(f.rel)]
+        return self._cache["production"]
 
     def joined(self) -> str:
-        return "\n".join(f.text for f in self.files)
+        if "joined" not in self._cache:
+            self._cache["joined"] = "\n".join(f.text for f in self.files)
+        return self._cache["joined"]
+
+    def _joined_production(self) -> str:
+        if "joined_production" not in self._cache:
+            self._cache["joined_production"] = "\n".join(
+                f.text for f in self.production_files())
+        return self._cache["joined_production"]
 
     def has_signal(self, pattern: str, production_only: bool = True) -> bool:
         """Signal search over shipped code only by default: a snippet in
         tests/docs neither protects production nor proves a flaw there."""
-        regex = re.compile(pattern, re.IGNORECASE)
-        files = self.production_files() if production_only else self.files
-        return any(regex.search(f.text) for f in files)
+        key = ("signal", pattern, production_only)
+        if key not in self._cache:
+            text = self._joined_production() if production_only else self.joined()
+            self._cache[key] = bool(re.search(pattern, text, re.IGNORECASE))
+        return self._cache[key]
 
     def search_lines(self, pattern: str, flags: int = 0,
                      production_only: bool = False, skip_comments: bool = False):
         """Yield (file, line_number, line_text) for every matching line."""
-        regex = re.compile(pattern, flags)
+        key = ("regex", pattern, flags)
+        regex = self._cache.get(key)
+        if regex is None:
+            regex = self._cache[key] = re.compile(pattern, flags)
         files = self.production_files() if production_only else self.files
         for source in files:
             for number, line in enumerate(source.lines, start=1):

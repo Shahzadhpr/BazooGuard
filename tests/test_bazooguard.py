@@ -631,5 +631,203 @@ class AccuracyTests(unittest.TestCase):
         self.assertNotIn("BG018", rule_ids(result))
 
 
+class BotInputRuleTests(unittest.TestCase):
+    """BG019-BG040: each rule fires on the bot flaw, not on the safe form."""
+
+    def scan_files(self, files: dict[str, str]):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+        return scan_project(root)
+
+    def assert_rule(self, rule, files):
+        self.assertIn(rule, rule_ids(self.scan_files(files)), rule)
+
+    def assert_no_rule(self, rule, files):
+        self.assertNotIn(rule, rule_ids(self.scan_files(files)), rule)
+
+    def test_sql_injection_and_parameterized(self):
+        self.assert_rule("BG019", {"bot.py":
+            "name = message.text\n"
+            "cursor.execute(f\"SELECT * FROM users WHERE name = '{name}'\")\n"})
+        self.assert_no_rule("BG019", {"bot.py":
+            "name = message.text\n"
+            "cursor.execute('SELECT * FROM users WHERE name = ?', (name,))\n"})
+
+    def test_xss_and_textcontent(self):
+        self.assert_rule("BG020", {"app.js":
+            "const userName = Telegram.WebApp.initDataUnsafe.user.first_name;\n"
+            "el.innerHTML = `<b>${userName}</b>`;\n"})
+        self.assert_no_rule("BG020", {"app.js":
+            "el.textContent = userName;\n"
+            "list.innerHTML = items.map(renderCard).join('');\n"})
+
+    def test_command_injection_and_arg_list(self):
+        self.assert_rule("BG021", {"bot.py":
+            "import os\nname = message.text\nos.system(f'convert {name} out.png')\n"})
+        self.assert_no_rule("BG021", {"bot.py":
+            "import subprocess\nname = message.text\n"
+            "subprocess.run(['convert', name, 'out.png'])\n"})
+
+    def test_path_traversal_and_basename(self):
+        self.assert_rule("BG022", {"bot.py":
+            "name = message.document.file_name\n"
+            "data = open(f'files/{name}', 'rb').read()\n"})
+        self.assert_no_rule("BG022", {"bot.py":
+            "import os\nname = os.path.basename(message.document.file_name)\n"
+            "data = open(f'files/{name}', 'rb').read()\n"})
+
+    def test_ssrf_and_allowlist(self):
+        self.assert_rule("BG023", {"bot.py":
+            "url = message.text\nimport requests\nrequests.get(url)\n"})
+        self.assert_no_rule("BG023", {"bot.py":
+            "url = message.text\nALLOWED_HOSTS = {'example.com'}\n"
+            "if urlparse(url).hostname not in ALLOWED_HOSTS: raise ValueError\n"
+            "requests.get(url)\n"})
+        self.assert_no_rule("BG023", {"bot.py":
+            "import requests\nrequests.get('https://api.example.com/rate')\n"})
+
+    def test_eval_and_literal_eval(self):
+        self.assert_rule("BG024", {"bot.py":
+            "expr = message.text\nresult = eval(expr)\n"})
+        self.assert_no_rule("BG024", {"bot.py":
+            "import ast\nresult = ast.literal_eval(message.text)\n"})
+
+    def test_weak_crypto_and_strong(self):
+        self.assert_rule("BG025", {"bot.py":
+            "import hashlib\ndigest = hashlib.md5(password.encode()).hexdigest()\n"})
+        self.assert_rule("BG025", {"app.js": "const otpCode = Math.random();\n"})
+        self.assert_rule("BG025", {"bot.py": "if received_token == expected_token: pass\n"})
+        self.assert_no_rule("BG025", {"bot.py":
+            "import hashlib, hmac\n"
+            "digest = hashlib.md5(file_bytes).hexdigest()  # cache key\n"
+            "ok = hmac.compare_digest(received, expected)\n"})
+
+    def test_jwt_none_and_verified(self):
+        self.assert_rule("BG026", {"api.py":
+            "payload = jwt.decode(token, options={'verify_signature': False})\n"})
+        self.assert_no_rule("BG026", {"api.py":
+            "import os\npayload = jwt.decode(token, os.environ['JWT_SECRET'],"
+            " algorithms=['HS256'])\n"})
+
+    def test_upload_and_type_check(self):
+        self.assert_rule("BG027", {"api.py":
+            "f = request.files['doc']\nf.save('uploads/' + f.filename)\n"})
+        self.assert_no_rule("BG027", {"api.py":
+            "f = request.files['doc']\n"
+            "if f.mimetype not in ('image/jpeg', 'image/png'): abort(400)\n"
+            "f.save('uploads/x.jpg')\n"})
+
+    def test_open_redirect_and_internal(self):
+        self.assert_rule("BG028", {"api.py":
+            "target = request.args.get('next')\nreturn redirect(target)\n"})
+        self.assert_no_rule("BG028", {"api.py": "return redirect('/home')\n"})
+
+    def test_deserialization_and_safe(self):
+        self.assert_rule("BG029", {"bot.py":
+            "import pickle\ndata = pickle.loads(raw_bytes)\n"})
+        self.assert_no_rule("BG029", {"bot.py":
+            "import yaml, json\ndata = json.loads(raw)\ncfg = yaml.safe_load(text)\n"})
+
+    def test_log_secret_and_safe_log(self):
+        self.assert_rule("BG030", {"bot.py": "print('token is', BOT_TOKEN)\n"})
+        self.assert_no_rule("BG030", {"bot.py":
+            "print('bot token configured:', bool(BOT_TOKEN))\n"})
+
+    def test_callback_trust_and_ownership(self):
+        self.assert_rule("BG031", {"bot.py":
+            "user_id = int(callback_query.data.split(':')[1])\ndelete_user(user_id)\n"})
+        self.assert_no_rule("BG031", {"bot.py":
+            "item_id = int(callback_query.data.split(':')[1])\n"
+            "item = db.get(item_id)\n"
+            "if item.owner_id != callback_query.from_user.id: return\n"})
+
+    def test_deeplink_trust(self):
+        self.assert_rule("BG032", {"bot.py":
+            "referrer_id = context.args[0]\nadd_bonus(referrer_id)\n"})
+        self.assert_no_rule("BG032", {"bot.py":
+            "code = context.args[0] if context.args else None\n"
+            "referrer = db.find_referral(code)\n"})
+
+    def test_bot_payment_and_checked(self):
+        self.assert_rule("BG033", {"bot.py":
+            "await bot.answer_pre_checkout_query(query.id, ok=True)\n"})
+        self.assert_no_rule("BG033", {"bot.py":
+            "order = db.get(query.invoice_payload)\n"
+            "ok = query.total_amount == order.amount\n"
+            "await bot.answer_pre_checkout_query(query.id, ok=ok)\n"})
+
+    def test_file_id_trust_and_owned(self):
+        self.assert_rule("BG034", {"api.js":
+            "const fileId = req.body.file_id;\n"
+            "await bot.send_document(chatId, fileId);\n"})
+        self.assert_no_rule("BG034", {"api.py":
+            "record = db.get_file(key)\n"
+            "if record.owner_id != user_id: raise PermissionError\n"
+            "await bot.send_document(chat_id, record.file_id)\n"})
+
+    def test_group_admin_and_checked(self):
+        self.assert_rule("BG035", {"bot.py":
+            "await bot.ban_chat_member(chat_id, target_id)\n"})
+        self.assert_no_rule("BG035", {"bot.py":
+            "member = await bot.get_chat_member(chat_id, user_id)\n"
+            "if member.status in ('administrator', 'creator'):\n"
+            "    await bot.ban_chat_member(chat_id, target_id)\n"})
+
+    def test_webhook_replay_and_dedup(self):
+        self.assert_rule("BG036", {"api.py":
+            "@app.route('/webhook', methods=['POST'])\n"
+            "def webhook():\n"
+            "    data = request.json\n"
+            "    activate_subscription(data['user'])\n"
+            "    return {'ok': True}\n"})
+        self.assert_no_rule("BG036", {"api.py":
+            "@app.route('/webhook', methods=['POST'])\n"
+            "def webhook():\n"
+            "    update = request.json\n"
+            "    if update['update_id'] in seen_updates: return {'ok': True}\n"
+            "    seen_updates.add(update['update_id'])\n"
+            "    activate_subscription(update['user'])\n"
+            "    return {'ok': True}\n"})
+
+    def test_token_leak_and_error_disclosure(self):
+        self.assert_rule("BG037", {"bot.py":
+            "await message.reply_text(f'debug token: {BOT_TOKEN}')\n"})
+        self.assert_rule("BG038", {"bot.py":
+            "except Exception as e:\n"
+            "    await message.reply_text(str(e))\n"})
+        self.assert_no_rule("BG038", {"bot.py":
+            "except Exception:\n"
+            "    logger.exception('failed')\n"
+            "    await message.reply_text('Something went wrong.')\n"})
+
+    def test_sensitive_command_rate(self):
+        self.assert_rule("BG039", {"bot.py":
+            "app.add_handler(CommandHandler('otp', otp_handler))\n"})
+        self.assert_no_rule("BG039", {"bot.py":
+            "app.add_handler(CommandHandler('otp', otp_handler))\n"
+            "def otp_handler(update, ctx):\n"
+            "    if too_many_attempts(update.effective_user.id): return\n"})
+
+    def test_plain_password_storage_and_hashed(self):
+        self.assert_rule("BG040", {"bot.py":
+            "db.insert_user(name, password=password)\n"})
+        self.assert_no_rule("BG040", {"bot.py":
+            "password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt())\n"
+            "db.insert_user(name, password_hash=password_hash)\n"})
+
+    def test_new_rules_have_both_languages(self):
+        result = self.scan_files({"bot.py":
+            "expr = message.text\nresult = eval(expr)\n"})
+        finding = [f for f in result.findings if f.rule_id == "BG024"][0]
+        self.assertTrue(finding.explanation_fa and finding.fix_fa)
+        self.assertTrue(finding.explanation_en and finding.fix_en)
+        self.assertTrue(finding.snippets)
+
+
 if __name__ == "__main__":
     unittest.main()
