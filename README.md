@@ -91,7 +91,7 @@ bazooguard
 # Drag-and-drop: drop the bot folder onto the executable, or pass it directly
 bazooguard ./my-bot
 
-# Persian help with examples
+# English help with examples
 bazooguard --help
 
 # Scan the current folder, report in the terminal

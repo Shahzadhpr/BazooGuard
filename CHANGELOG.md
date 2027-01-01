@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- English command line: banner, help, errors, interactive prompt, spinner, `rules` table and the terminal report are now in English (Persian renders badly in terminals). The PDF and HTML reports stay Persian. Every rule gained an English explanation and fix for the terminal report.
 - Accuracy audit (no false alarms): server-side initData validation anywhere
   in shipped code now neutralises the initDataUnsafe rule, display-only
   initDataUnsafe use is a low note, admin labels are not "UI-only
