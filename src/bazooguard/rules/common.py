@@ -81,37 +81,80 @@ class RuleMeta:
     snippets: tuple[tuple[str, str], ...] = ()
 
 
+_NON_PROD_DIRS = {
+    "tests", "test", "__tests__", "fixtures", "fixture", "examples", "example",
+    "samples", "sample", "docs", "doc", "e2e", "spec", "mocks", "__mocks__",
+}
+_NON_PROD_NAME = re.compile(
+    r"(?i)^(test_|conftest\.|.*(_test|\.test|\.spec)\.[a-z]+$|README.*\.md$)"
+)
+
+
+def is_non_production(rel: str) -> bool:
+    """True for tests, examples, fixtures and documentation.
+
+    Findings there are usually teaching material, not shipped code, and a
+    validation snippet in a README must not count as server-side protection.
+    """
+    parts = rel.split("/")
+    if any(part.lower() in _NON_PROD_DIRS for part in parts[:-1]):
+        return True
+    name = parts[-1]
+    return bool(_NON_PROD_NAME.match(name)) or name.lower().endswith(".md")
+
+
+_COMMENT_START = ("//", "#", "/*", "*", "<!--", "--", ";", "%")
+
+
+def is_comment_line(line: str) -> bool:
+    """True when the whole line is a comment (pattern in prose, not code)."""
+    stripped = line.strip()
+    return stripped.startswith(_COMMENT_START)
+
+
 @dataclass
 class RuleContext:
     files: list[SourceFile]
     tracked: set[str] | None  # git-tracked paths, None if unknown
 
+    def production_files(self) -> list[SourceFile]:
+        return [f for f in self.files if not is_non_production(f.rel)]
+
     def joined(self) -> str:
         return "\n".join(f.text for f in self.files)
 
-    def has_signal(self, pattern: str) -> bool:
+    def has_signal(self, pattern: str, production_only: bool = True) -> bool:
+        """Signal search over shipped code only by default: a snippet in
+        tests/docs neither protects production nor proves a flaw there."""
         regex = re.compile(pattern, re.IGNORECASE)
-        return any(regex.search(f.text) for f in self.files)
+        files = self.production_files() if production_only else self.files
+        return any(regex.search(f.text) for f in files)
 
-    def search_lines(self, pattern: str, flags: int = 0):
+    def search_lines(self, pattern: str, flags: int = 0,
+                     production_only: bool = False, skip_comments: bool = False):
         """Yield (file, line_number, line_text) for every matching line."""
         regex = re.compile(pattern, flags)
-        for source in self.files:
+        files = self.production_files() if production_only else self.files
+        for source in files:
             for number, line in enumerate(source.lines, start=1):
+                if skip_comments and is_comment_line(line):
+                    continue
                 if regex.search(line):
                     yield source, number, line
 
 
 def make(meta: RuleMeta, confidence: Confidence, source: SourceFile | None = None,
-         line: int = 0, evidence: str = "") -> Finding:
+         line: int = 0, evidence: str = "",
+         severity: Severity | None = None, explanation_fa: str | None = None,
+         fix_fa: str | None = None) -> Finding:
     return Finding(
         rule_id=meta.rule_id,
         title_fa=meta.title_fa,
         title_en=meta.title_en,
-        severity=meta.severity,
+        severity=severity if severity is not None else meta.severity,
         confidence=confidence,
-        explanation_fa=meta.explanation_fa,
-        fix_fa=meta.fix_fa,
+        explanation_fa=explanation_fa or meta.explanation_fa,
+        fix_fa=fix_fa or meta.fix_fa,
         path=source.rel if source else "",
         line=line,
         evidence=redact(evidence) if evidence else "",
@@ -127,3 +170,32 @@ PLACEHOLDER_RE = re.compile(
 
 def looks_like_placeholder(value: str) -> bool:
     return bool(PLACEHOLDER_RE.search(value))
+
+
+def looks_like_fake_token(token: str) -> bool:
+    """Obviously invented bot tokens used in docs/tests: repeated or
+    sequential digits, or a secret part made of one repeated character."""
+    bot_id, _, secret = token.partition(":")
+    if len(set(bot_id)) <= 2:
+        return True
+    if bot_id in "01234567890123456789" or bot_id in "98765432109876543210":
+        return True
+    if len(set(secret)) <= 3:
+        return True
+    return bool(re.search(r"(?i)(example|fake|sample|placeholder|your|xxxx|test)", secret))
+
+
+BALE_SIGNAL = r"(Bale\.WebApp|tapi\.bale\.ai|bale\.ai)"
+TELEGRAM_SIGNAL = r"(Telegram\.WebApp|api\.telegram\.org|telegram\.org)"
+
+
+def detect_platforms(ctx: RuleContext) -> set[str]:
+    """Which bot platforms shipped code targets: {"bale"}, {"telegram"},
+    both, or empty when unknown. Platform-specific rules/messages must
+    not be applied across platforms."""
+    platforms = set()
+    if ctx.has_signal(BALE_SIGNAL):
+        platforms.add("bale")
+    if ctx.has_signal(TELEGRAM_SIGNAL):
+        platforms.add("telegram")
+    return platforms

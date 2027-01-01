@@ -55,27 +55,63 @@ CORS_WILDCARD = (
     r"origin\s*:\s*['\"]\*['\"]|allow_origins\s*=\s*\[\s*['\"]\*['\"]|CORS\(.*origins?\s*=\s*['\"]\*['\"])"
 )
 CSP_SIGNAL = r"(Content-Security-Policy|contentSecurityPolicy|content_security_policy)"
-HEADERS_SIGNAL = r"(X-Content-Type-Options|Referrer-Policy|helmet|secure[_-]?headers)"
-SERVER_SIGNAL = r"(express|fastapi|flask|django|addEventListener\(['\"]fetch|export default|app\.listen|uvicorn)"
+HEADERS_SIGNAL = (
+    r"(X-Content-Type-Options|Referrer-Policy|helmet|secure[_-]?headers|"
+    r"SecurityMiddleware|django\.middleware\.security|secureHeaders|"
+    r"add_security_headers|SECURE_CONTENT_TYPE_NOSNIFF)"
+)
+# CSP matters most when HTML is served; a pure JSON API is lower risk.
+HTML_SIGNAL = r"(text/html|index\.html|render_template|send_file|TemplateResponse|StaticFiles|\.html\b)"
+# Real server code only: a Vite/React "export default" is not a server,
+# and CSP/headers for a static SPA belong to the hosting config.
+SERVER_SIGNAL = (
+    r"((from|import|require\()\s*['\"](express|fastapi|flask|django)|express\(\)|"
+    r"FastAPI\(|Flask\(|django\.|addEventListener\(['\"]fetch|async fetch\s*\(|"
+    r"app\.listen|uvicorn|@app\.(route|get|post)|createServer|wrangler)"
+)
 SENSITIVE_ROUTE = r"(/login|/admin|/payment|/checkout|/verify|admin[_-]?login)"
 RATE_LIMIT_SIGNAL = r"(rate[_-]?limit|ratelimit|slowapi|express-rate-limit|throttle|lockout|too many requests|429)"
 PAYMENT_CLIENT_TRUST = (
     r"(payment[_-]?status|is[_-]?paid)[^\n]{0,30}(===?|==)\s*(true|['\"]paid['\"]|['\"]success['\"])|"
     r"(body|query|params|req\.body|request\.json)[^\n]{0,40}(payment[_-]?status|is[_-]?paid)"
 )
-PAYMENT_VERIFY_SIGNAL = r"(verify|inquiry|callback.*gateway|gateway.*verify|zarinpal|idpay|nextpay)"
+PAYMENT_VERIFY_SIGNAL = (
+    r"(verify|inquiry|callback[^\n]{0,40}gateway|gateway[^\n]{0,40}verify|"
+    r"zarinpal|idpay|nextpay|check[_-]?payment|payment[_-]?verify|verify[_-]?payment)"
+)
 
 
 def check_wildcard_cors(ctx: RuleContext) -> list[Finding]:
-    return [
-        make(BG011, Confidence.HIGH, source, number, line.strip())
-        for source, number, line in ctx.search_lines(CORS_WILDCARD, re.IGNORECASE)
-    ]
+    findings = []
+    credentials = ctx.has_signal(
+        r"(allow[_-]?credentials\s*[:=]\s*true|credentials\s*:\s*true|"
+        r"Access-Control-Allow-Credentials)")
+    for source, number, line in ctx.search_lines(
+            CORS_WILDCARD, re.IGNORECASE, production_only=True, skip_comments=True):
+        # Development-only CORS is not a production flaw.
+        window = "\n".join(source.lines[max(0, number - 3):number + 2])
+        if re.search(r"(NODE_ENV|development|DEBUG|localhost)", window, re.IGNORECASE) \
+                and re.search(r"(if|===?|==|development)", window, re.IGNORECASE):
+            continue
+        if credentials:
+            findings.append(make(BG011, Confidence.HIGH, source, number, line.strip(),
+                                 severity=Severity.HIGH))
+        else:
+            # Wildcard CORS without credentials on a public API is common
+            # and low-risk; report it, but do not overclaim.
+            findings.append(make(BG011, Confidence.MEDIUM, source, number, line.strip(),
+                                 severity=Severity.LOW))
+    return findings[:3]
 
 
 def check_csp(ctx: RuleContext) -> list[Finding]:
-    if ctx.has_signal(SERVER_SIGNAL) and not ctx.has_signal(CSP_SIGNAL):
-        return [make(BG012, Confidence.LOW, evidence="server code found, no CSP signal")]
+    serves_html = (ctx.has_signal(HTML_SIGNAL)
+                   or ctx.has_signal(r"(initData|WebApp|mini[_-]?app)")
+                   or any(
+        f.rel.lower().endswith((".html", ".htm")) for f in ctx.production_files()))
+    if (ctx.has_signal(SERVER_SIGNAL) and serves_html
+            and not ctx.has_signal(CSP_SIGNAL)):
+        return [make(BG012, Confidence.LOW, evidence="HTML-serving server found, no CSP signal")]
     return []
 
 
@@ -87,11 +123,19 @@ def check_security_headers(ctx: RuleContext) -> list[Finding]:
 
 def check_debug(ctx: RuleContext) -> list[Finding]:
     pattern = r"(DEBUG\s*=\s*True|debug\s*[:=]\s*true|app\.run\([^)]*debug\s*=\s*True)"
-    return [
-        make(BG015, Confidence.MEDIUM, source, number, line.strip())
-        for source, number, line in ctx.search_lines(pattern)
-        if "environ" not in line and "process.env" not in line
-    ]
+    findings = []
+    for source, number, line in ctx.search_lines(
+            pattern, production_only=True, skip_comments=True):
+        if "environ" in line or "process.env" in line or "getenv" in line:
+            continue
+        # Frontend build/logger debug flags are not server debug mode.
+        if re.search(r"(?i)(vite|webpack|logger|loglevel|devtools|source_?map)", line):
+            continue
+        if source.rel.rsplit(".", 1)[-1].lower() in {"json", "yml", "yaml", "toml"} \
+                and "debug" in line.lower() and "DEBUG" not in line:
+            continue
+        findings.append(make(BG015, Confidence.MEDIUM, source, number, line.strip()))
+    return findings[:3]
 
 
 def check_rate_limit(ctx: RuleContext) -> list[Finding]:
@@ -101,10 +145,21 @@ def check_rate_limit(ctx: RuleContext) -> list[Finding]:
     return []
 
 
+_FRONTEND_SUFFIXES = {"js", "jsx", "ts", "tsx", "html", "vue", "svelte"}
+
+
 def check_payment_trust(ctx: RuleContext) -> list[Finding]:
     if ctx.has_signal(PAYMENT_VERIFY_SIGNAL):
         return []
-    return [
-        make(BG018, Confidence.MEDIUM, source, number, line.strip())
-        for source, number, line in ctx.search_lines(PAYMENT_CLIENT_TRUST, re.IGNORECASE)
-    ]
+    findings = []
+    for source, number, line in ctx.search_lines(
+            PAYMENT_CLIENT_TRUST, re.IGNORECASE,
+            production_only=True, skip_comments=True):
+        # Showing "paid" in the UI is display; trusting it on the server
+        # is the flaw. Frontend-only matches are not reported.
+        suffix = source.rel.rsplit(".", 1)[-1].lower() if "." in source.rel else ""
+        if suffix in _FRONTEND_SUFFIXES and not re.search(
+                r"(app\.|router\.|@.*route|export default|addEventListener)", source.text):
+            continue
+        findings.append(make(BG018, Confidence.MEDIUM, source, number, line.strip()))
+    return findings[:3]

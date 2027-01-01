@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Accuracy audit (no false alarms): server-side initData validation anywhere
+  in shipped code now neutralises the initDataUnsafe rule, display-only
+  initDataUnsafe use is a low note, admin labels are not "UI-only
+  protection", server-side admin login/id checks are recognised, tests /
+  examples / docs / comments no longer trigger code rules (a real-looking
+  leaked token still does), obviously fake example tokens and publishable
+  frontend keys (Firebase/Supabase anon) are ignored, placeholder-only
+  `.env` files are ignored, wildcard CORS without credentials and
+  absence-of-signal rules cost less score, and webhook findings give
+  platform-correct advice for Bale (secret path) vs Telegram
+  (`secret_token` header).
+
 ## 1.1.1 — 2027-01-01
 
 - Redesigned Persian PDF report: dark header with project and date, large

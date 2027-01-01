@@ -30,7 +30,7 @@ from bazooguard.reports import render_html, render_json, render_sarif, render_te
 from bazooguard.scoring import grade, score  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-FAKE_TOKEN = "123456789:FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE12"
+FAKE_TOKEN = "7319048562:AAHk9xQ2mZpL4vR8tNwYcJdFsGaHbXeUiOo"
 
 
 def rule_ids(result) -> set[str]:
@@ -346,6 +346,167 @@ class PdfReportTests(unittest.TestCase):
                              "--output", str(output)])
             self.assertEqual(code, 0)
             self.assertTrue(output.read_bytes().startswith(b"%PDF-"))
+
+
+class AccuracyTests(unittest.TestCase):
+    """False-positive regressions: safe patterns must not raise alarms."""
+
+    def scan_files(self, files: dict[str, str]):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+        return scan_project(root)
+
+    def severities(self, result, rule_id):
+        return {f.severity for f in result.findings if f.rule_id == rule_id}
+
+    VALIDATOR_JS = (
+        "async function tgValidateInitData(cfg, initData) {\n"
+        "  const key = await crypto.subtle.importKey('raw', enc.encode('WebAppData'),"
+        " {name:'HMAC',hash:'SHA-256'}, false, ['sign']);\n"
+        "  if (!params.get('auth_date')) return null;\n}\n"
+    )
+
+    def test_bale_validated_project_no_initdata_alarm(self):
+        result = self.scan_files({
+            "index.html": "<script>const u = Bale.WebApp.initDataUnsafe.user;"
+                          " el.textContent = u.first_name;</script>",
+            "worker.js": self.VALIDATOR_JS,
+        })
+        self.assertNotIn("BG005", rule_ids(result))
+        self.assertNotIn("BG007", rule_ids(result))
+
+    def test_telegram_validated_project_no_initdata_alarm(self):
+        result = self.scan_files({
+            "index.html": "<script>const u = Telegram.WebApp.initDataUnsafe.user;"
+                          " el.textContent = u.first_name;</script>",
+            "worker.js": self.VALIDATOR_JS,
+        })
+        self.assertNotIn("BG005", rule_ids(result))
+        self.assertNotIn("BG007", rule_ids(result))
+
+    def test_display_only_initdata_unsafe_is_low(self):
+        result = self.scan_files({
+            "index.html": "<script>const u = Bale.WebApp.initDataUnsafe.user;"
+                          " el.textContent = u.first_name;</script>",
+        })
+        self.assertEqual(self.severities(result, "BG005"), {Severity.LOW})
+
+    def test_identity_initdata_unsafe_still_high(self):
+        result = self.scan_files({
+            "app.js": "const user = Telegram.WebApp.initDataUnsafe.user;\n"
+                      "fetch('/api/profile', {method:'POST',"
+                      " body: JSON.stringify({user_id: user.id})});\n",
+        })
+        self.assertEqual(self.severities(result, "BG005"), {Severity.HIGH})
+
+    def test_admin_label_only_no_alarm(self):
+        result = self.scan_files({
+            "index.html": "<script>row.innerHTML = m.is_admin ? 'admin' : '';</script>",
+            "worker.js": self.VALIDATOR_JS,
+        })
+        self.assertNotIn("BG010", rule_ids(result))
+
+    def test_admin_server_login_neutralises_ui(self):
+        result = self.scan_files({
+            "index.html": "<script>if (isAdmin) adminPanel.style.display='block';</script>",
+            "worker.js": "app.post('/api/admin/login', checkAdminPassword);\n"
+                         + self.VALIDATOR_JS,
+        })
+        self.assertNotIn("BG010", rule_ids(result))
+
+    def test_admin_ui_gating_without_server_check_still_flagged(self):
+        result = self.scan_files({
+            "index.html": "<script>if (isAdmin) adminPanel.style.display='block';</script>",
+            "server.py": "from flask import Flask\napp = Flask(__name__)\n",
+        })
+        self.assertEqual(self.severities(result, "BG010"), {Severity.HIGH})
+
+    def test_fake_token_and_docs_not_flagged(self):
+        result = self.scan_files({
+            "README.md": "Example token: 123456789:AAExampleExampleExampleExampleExample1\n",
+            "tests/test_bot.py": "TOKEN = '111111111:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'\n",
+        })
+        self.assertNotIn("BG001", rule_ids(result))
+
+    def test_real_token_in_docs_still_flagged(self):
+        result = self.scan_files({"README.md": f"token {FAKE_TOKEN}\n"})
+        self.assertIn("BG001", rule_ids(result))
+
+    def test_publishable_frontend_key_not_flagged(self):
+        result = self.scan_files({
+            ".env": "VITE_FIREBASE_API_KEY=AIzaSyExamplePublicKey123456\n"
+                    "VITE_SUPABASE_ANON_KEY=sb_publishable_abc123\n",
+        })
+        self.assertNotIn("BG002", rule_ids(result))
+
+    def test_env_example_and_placeholder_env_not_flagged(self):
+        result = self.scan_files({
+            ".env.example": "BOT_TOKEN=your-token-here\n",
+            ".env": "BOT_TOKEN=changeme\n",
+        })
+        self.assertNotIn("BG003", rule_ids(result))
+        self.assertNotIn("BG004", rule_ids(result))
+
+    def test_comment_and_test_code_not_flagged(self):
+        result = self.scan_files({
+            "app.py": "# DEBUG = True  (never in production)\n"
+                      "# password = 'hunter2hunter2'\n",
+            "tests/test_app.py": "DEBUG = True\npassword = 'test-password-123'\n",
+        })
+        self.assertNotIn("BG015", rule_ids(result))
+        self.assertNotIn("BG014", rule_ids(result))
+
+    def test_telegram_webhook_secret_token_ok(self):
+        result = self.scan_files({
+            "bot.py": "import requests\n"
+                      "requests.post('https://api.telegram.org/botX/setWebhook',"
+                      " json={'url': 'https://example.com/webhook',"
+                      " 'secret_token': SECRET})\n",
+        })
+        self.assertNotIn("BG009", rule_ids(result))
+
+    def test_telegram_webhook_without_secret_gets_telegram_message(self):
+        result = self.scan_files({
+            "bot.py": "import requests\n"
+                      "requests.post('https://api.telegram.org/botX/setWebhook',"
+                      " json={'url': 'https://example.com/webhook'})\n",
+        })
+        findings = [f for f in result.findings if f.rule_id == "BG009"]
+        self.assertTrue(findings)
+        self.assertIn("secret_token", findings[0].fix_fa)
+
+    def test_bale_webhook_secret_path_ok(self):
+        result = self.scan_files({
+            "worker.js": "const url = 'https://tapi.bale.ai/botX/setWebhook';\n"
+                         "app.post('/webhook/a1b2c3d4e5f6a7b8c9d0e1f2a3b4', handler);\n",
+        })
+        self.assertNotIn("BG009", rule_ids(result))
+
+    def test_bale_webhook_guessable_path_gets_bale_message(self):
+        result = self.scan_files({
+            "worker.js": "fetch('https://tapi.bale.ai/botX/setWebhook');\n"
+                         "app.post('/webhook', handler);\n",
+        })
+        findings = [f for f in result.findings if f.rule_id == "BG009"]
+        self.assertTrue(findings)
+        self.assertIn("بله", findings[0].explanation_fa)
+
+    def test_wildcard_cors_without_credentials_is_low(self):
+        result = self.scan_files({
+            "server.js": "app.use(cors({origin: '*'}));\n",
+        })
+        self.assertEqual(self.severities(result, "BG011"), {Severity.LOW})
+
+    def test_payment_display_in_frontend_not_flagged(self):
+        result = self.scan_files({
+            "index.html": "<script>if (order.is_paid == true) showThanks();</script>",
+        })
+        self.assertNotIn("BG018", rule_ids(result))
 
 
 if __name__ == "__main__":

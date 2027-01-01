@@ -1,6 +1,6 @@
 # Intentionally vulnerable sample for BazooGuard tests. Do NOT deploy.
 # The token below is obviously fake.
-BOT_TOKEN = "123456789:FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE12"
+BOT_TOKEN = "7319048562:AAHk9xQ2mZpL4vR8tNwYcJdFsGaHbXeUiOo"
 ADMIN_PASSWORD = "super-secret-admin-pass"
 
 from flask import Flask, request

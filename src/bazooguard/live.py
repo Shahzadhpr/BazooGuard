@@ -120,7 +120,13 @@ def check_live_url(url: str) -> list[Finding]:
             evidence=f"HTTP {status}; missing: {', '.join(missing)}",
         ))
     if headers.get("access-control-allow-origin", "").strip() == "*":
-        findings.append(make(BG102, Confidence.HIGH, evidence="Access-Control-Allow-Origin: *"))
+        # Wildcard CORS is only dangerous with credentials; alone it is a
+        # low-severity hardening note, not a medium alarm.
+        with_credentials = headers.get(
+            "access-control-allow-credentials", "").strip().lower() == "true"
+        findings.append(make(
+            BG102, Confidence.HIGH, evidence="Access-Control-Allow-Origin: *",
+            severity=Severity.MEDIUM if with_credentials else Severity.LOW))
     return findings
 
 
@@ -157,7 +163,9 @@ def run_tamper_tests(url: str, *, permission_confirmed: bool) -> list[Finding]:
             headers={"Content-Type": "application/json", "X-BazooGuard-Test": label},
         )
         if status == 200:
-            findings.append(make(BG104, Confidence.HIGH,
+            # 200 alone is not proof: a public endpoint or an error body
+            # with HTTP 200 looks the same from outside.
+            findings.append(make(BG104, Confidence.MEDIUM,
                                  evidence=f"{label} -> HTTP 200"))
         elif status not in {400, 401, 403}:
             findings.append(make(BG105, Confidence.LOW,
