@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bazooguard"
-version = "1.1.0"
+version = "1.1.1"
 description = "Persian-first security auditor for Bale bots and mini apps (Telegram-ready)"
 readme = "README.md"
 requires-python = ">=3.10"

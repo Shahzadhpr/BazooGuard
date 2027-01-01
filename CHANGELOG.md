@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 — 2027-01-01
+
+- Redesigned Persian PDF report: dark header with project and date, large
+  score card with progress bar, severity chips, and one clean card per
+  finding (severity stripe, badges, LTR location/evidence boxes, why/fix
+  sections). Latin terms inside Persian text are bidi-isolated so they
+  render left-to-right (e.g. `initDataUnsafe`), and each finding shows the
+  single most relevant fix snippet in a dark code box instead of repeating
+  every language variant.
+
 ## 1.1.0 — 2026-12-30
 
 - PDF report: `--format pdf`, and the default when `--output` is given

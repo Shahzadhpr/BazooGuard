@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bazooguard.cli import main, resolve_format, scan_project  # noqa: E402
 from bazooguard.live import LiveCheckError, check_live_url, run_tamper_tests, validate_url  # noqa: E402
 from bazooguard.models import Confidence, Finding, Severity  # noqa: E402
-from bazooguard.pdf_report import PdfReportError, find_font, render_pdf
+from bazooguard.pdf_report import PdfReportError, find_font, isolate_latin, render_pdf
 from bazooguard.redaction import redact  # noqa: E402
 from bazooguard.reports import render_html, render_json, render_sarif, render_terminal  # noqa: E402
 from bazooguard.scoring import grade, score  # noqa: E402
@@ -290,6 +290,24 @@ class PdfReportTests(unittest.TestCase):
         self.assertTrue(payload.startswith(b"%PDF-"))
         self.assertGreater(len(payload), 5000)
         self.assertNotIn(FAKE_TOKEN.encode(), payload)
+
+    def test_isolate_latin_wraps_latin_runs(self):
+        wrapped = isolate_latin("اعتماد به initDataUnsafe و user_id خطرناک است")
+        self.assertIn("\u2066initDataUnsafe\u2069", wrapped)
+        self.assertIn("\u2066user_id\u2069", wrapped)
+        self.assertNotIn("efasnUataDtini", wrapped)
+
+    def test_pdf_latin_terms_not_reversed(self):
+        try:
+            import fpdf  # noqa: F401
+            import uharfbuzz  # noqa: F401
+            find_font()
+        except (ImportError, PdfReportError) as error:
+            self.skipTest(f"pdf extra/font unavailable: {error}")
+        result = scan_project(ROOT / "examples" / "vulnerable-app")
+        payload = render_pdf(result)
+        # The Latin term must survive in logical order, never reversed.
+        self.assertNotIn(b"efasnUataDtini", payload)
 
     def test_cli_writes_pdf_by_default_suffix(self):
         try:
